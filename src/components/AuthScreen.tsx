@@ -13,7 +13,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { Button, Field, Input } from "@/components/ui";
-import { signIn, signUp } from "@/lib/backend";
+import { resetPassword, signIn, signUp } from "@/lib/backend";
 import { cn } from "@/lib/archidoc";
 import { isPublicSignupEnabled } from "@/lib/supabase";
 
@@ -23,7 +23,7 @@ interface AuthScreenProps {
 }
 
 export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -36,6 +36,23 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
     event.preventDefault();
     setError("");
     setNotice("");
+    if (mode === "reset") {
+      if (!email.trim()) {
+        setError("Renseignez votre adresse e-mail professionnelle.");
+        return;
+      }
+      setBusy(true);
+      try {
+        await resetPassword(email.trim());
+        setNotice("Si un compte correspond à cette adresse, un lien de réinitialisation vient d’être envoyé.");
+        setMode("signin");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Impossible d’envoyer le lien de réinitialisation.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!email.trim() || !password) {
       setError("Renseignez votre e-mail et votre mot de passe.");
       return;
@@ -121,10 +138,14 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
             <Database size={11} /> Backend Supabase connecté
           </div>
           <h2 className="mt-4 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {mode === "signin" ? "Connexion à votre espace" : "Créer votre accès"}
+            {mode === "signin" ? "Connexion à votre espace" : mode === "signup" ? "Créer votre accès" : "Réinitialiser le mot de passe"}
           </h2>
           <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
-            {mode === "signin" ? "Utilisez vos identifiants professionnels." : "Le premier compte créé devient administrateur."}
+            {mode === "signin"
+              ? "Utilisez vos identifiants professionnels."
+              : mode === "signup"
+                ? "Le premier compte créé devient administrateur."
+                : "Recevez un lien de réinitialisation par e-mail."}
           </p>
 
           <form onSubmit={submit} className="mt-7 space-y-4">
@@ -142,30 +163,54 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
                 <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" placeholder="prenom.nom@entreprise.gn" autoComplete="email" />
               </div>
             </Field>
-            <Field label="Mot de passe" required hint={mode === "signup" ? "8 caractères minimum" : undefined}>
-              <div className="relative">
-                <LockKeyhole size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="pl-10 pr-11"
-                  placeholder="••••••••"
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                />
-                <button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}>
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            {mode !== "reset" && (
+              <Field label="Mot de passe" required hint={mode === "signup" ? "8 caractères minimum" : undefined}>
+                <div className="relative">
+                  <LockKeyhole size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="pl-10 pr-11"
+                    placeholder="••••••••"
+                    autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  />
+                  <button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}>
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </Field>
+            )}
+
+            {mode === "signin" && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => { setMode("reset"); setError(""); setNotice(""); }}
+                  className="text-[11.5px] font-semibold text-brand-700 hover:underline dark:text-brand-300"
+                >
+                  Mot de passe oublié ?
                 </button>
               </div>
-            </Field>
+            )}
 
             {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[11.5px] text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>}
             {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[11.5px] text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">{notice}</p>}
 
             <Button type="submit" variant="primary" className="w-full" disabled={busy}>
               {busy ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
-              {mode === "signin" ? "Se connecter" : "Créer le compte"}
+              {mode === "signin" ? "Se connecter" : mode === "signup" ? "Créer le compte" : "Envoyer le lien"}
             </Button>
+
+            {mode === "reset" && (
+              <button
+                type="button"
+                onClick={() => { setMode("signin"); setError(""); setNotice(""); }}
+                className="w-full text-center text-[12px] font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+              >
+                Retour à la connexion
+              </button>
+            )}
           </form>
 
           {isPublicSignupEnabled ? (

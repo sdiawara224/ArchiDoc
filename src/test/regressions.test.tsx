@@ -251,4 +251,63 @@ describe("ArchiDoc — régressions de l’audit", () => {
     await user.click(screen.getAllByRole("button", { name: /enregistrer les modifications/i })[0]);
     await waitFor(() => expect(screen.getByText(/Nimba SA · Conakry/)).toBeInTheDocument());
   });
+
+  it("dépose une nouvelle version documentaire et conserve son historique", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(navButton("Documents"));
+    await user.click(screen.getAllByRole("button", { name: "Consulter" })[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Détails" });
+    await user.click(within(dialog).getByRole("button", { name: /^Versions/ }));
+    await user.click(within(dialog).getByRole("button", { name: /nouvelle version/i }));
+
+    const file = new File(["contenu v2"], "contrat-revise.pdf", { type: "application/pdf" });
+    const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(fileInput, file);
+    await user.type(within(dialog).getByPlaceholderText(/correction annexe/i), "Mise à jour tarifaire");
+    await user.click(within(dialog).getByRole("button", { name: /enregistrer v/i }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByText("Mise à jour tarifaire")).toBeInTheDocument();
+      const stored = JSON.parse(localStorage.getItem("archidoc-documents-v1") ?? "[]") as { versions?: { note: string }[] }[];
+      expect(stored.some((d) => d.versions?.[0]?.note === "Mise à jour tarifaire")).toBe(true);
+    });
+  });
+
+  it("modifie le statut d’un contrat et ajoute une obligation d’exécution", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await createContract(user, "Contrat à piloter");
+
+    const dialog = await screen.findByRole("dialog", { name: "Détails" });
+    await user.selectOptions(within(dialog).getByLabelText(/statut du contrat/i), "Actif");
+    await waitFor(() => {
+      const contracts = JSON.parse(localStorage.getItem("archidoc-contracts-v1") ?? "[]") as { title: string; status: string; signedAt: string }[];
+      const target = contracts.find((c) => c.title === "Contrat à piloter");
+      expect(target?.status).toBe("Actif");
+      expect(target?.signedAt).toBeTruthy();
+    });
+
+    await user.click(within(dialog).getByRole("button", { name: /exécution & historique/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^Ajouter$/ }));
+    await user.type(within(dialog).getByPlaceholderText(/attestation fiscale/i), "Remise du rapport semestriel");
+    await user.click(within(dialog).getByRole("button", { name: /ajouter l’obligation/i }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByText("Remise du rapport semestriel")).toBeInTheDocument();
+      const contracts = JSON.parse(localStorage.getItem("archidoc-contracts-v1") ?? "[]") as { title: string; obligations: { label: string }[] }[];
+      const target = contracts.find((c) => c.title === "Contrat à piloter");
+      expect(target?.obligations.some((o) => o.label === "Remise du rapport semestriel")).toBe(true);
+    });
+  });
+
+  it("affiche la fenêtre Mon profil depuis le menu utilisateur", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /menu utilisateur/i }));
+    await user.click(screen.getByRole("button", { name: /mon profil/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Mon profil" });
+    expect(within(dialog).getByText("Salifou Diawara")).toBeInTheDocument();
+    expect(within(dialog).getByText("Administrateur système")).toBeInTheDocument();
+  });
 });

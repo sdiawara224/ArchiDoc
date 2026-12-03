@@ -50,6 +50,7 @@ interface HeaderProps {
   onNavigate: (view: View) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
   user?: { name: string; email: string; role: string; initials: string };
+  onOpenProfile?: () => void;
   onSignOut?: () => void;
   backendActive?: boolean;
 }
@@ -69,6 +70,7 @@ export default function Header({
   onNavigate,
   onToast,
   user,
+  onOpenProfile,
   onSignOut,
   backendActive = false,
 }: HeaderProps) {
@@ -312,7 +314,7 @@ export default function Header({
                   </div>
                 </div>
                 <div className="p-1.5">
-                  <button type="button" onClick={() => { setUserOpen(false); onToast("Profil utilisateur", backendActive ? "Votre rôle et votre service sont gérés par un administrateur." : "Profil de démonstration locale, sans authentification distante.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><UserRound size={15} /> Mon profil</button>
+                  <button type="button" onClick={() => { setUserOpen(false); if (onOpenProfile) onOpenProfile(); else onToast("Profil utilisateur", backendActive ? "Votre rôle et votre service sont gérés par un administrateur." : "Profil de démonstration locale, sans authentification distante.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><UserRound size={15} /> Mon profil</button>
                   <button type="button" onClick={() => { setUserOpen(false); onNavigate("settings"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><Settings size={15} /> Préférences</button>
                   <button type="button" onClick={() => { setUserOpen(false); onToast("Centre d’aide", "Le guide utilisateur doit être fourni avec votre déploiement. L’API publique n’est pas encore déployée.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><CircleHelp size={15} /> Aide & documentation</button>
                   <div className="my-1 border-t border-slate-100 dark:border-slate-700/60" />

@@ -1,6 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { requireSupabase } from "./supabase";
-import { uid } from "./crypto";
+import { sha256File, uid } from "./crypto";
 import {
   INITIAL_ALERTS,
   INITIAL_AUDIT,
@@ -10,8 +10,13 @@ import {
   type AlertItem,
   type ArchiveDocument,
   type AuditEntry,
+  type ClassificationPlanEntry,
   type Contract,
   type Department,
+  type DocumentShare,
+  type DocumentVersion,
+  type WorkflowRequest,
+  type WorkflowRule,
 } from "./archidoc";
 
 export interface Profile {
@@ -31,6 +36,17 @@ export interface BackendData {
   contracts: Contract[];
   alerts: AlertItem[];
   audit: AuditEntry[];
+}
+
+interface DocumentVersionRow {
+  id: string;
+  version: number;
+  storage_path: string | null;
+  size: number | string;
+  hash: string;
+  note: string;
+  created_at: string;
+  creator?: { full_name: string } | { full_name: string }[] | null;
 }
 
 interface DocumentRow {
@@ -55,6 +71,7 @@ interface DocumentRow {
   ocr: boolean;
   storage_path: string | null;
   legal_hold: boolean;
+  versions?: DocumentVersionRow[] | null;
 }
 
 interface ContractRow {
@@ -125,7 +142,42 @@ function message(error: unknown): string {
   return "Erreur inconnue";
 }
 
+function creatorName(creator: DocumentVersionRow["creator"], fallback: string): string {
+  if (!creator) return fallback;
+  const record = Array.isArray(creator) ? creator[0] : creator;
+  return record?.full_name || fallback;
+}
+
+function mapDocumentVersion(row: DocumentVersionRow, fallbackAuthor: string): DocumentVersion {
+  return {
+    id: row.id,
+    version: row.version,
+    date: row.created_at.slice(0, 10),
+    author: creatorName(row.creator, fallbackAuthor),
+    size: Number(row.size),
+    hash: row.hash,
+    note: row.note || "Versement enregistré",
+    storagePath: row.storage_path ?? undefined,
+  };
+}
+
+function inferFormat(filename: string, fallback: ArchiveDocument["format"]): ArchiveDocument["format"] {
+  const ext = filename.split(".").pop()?.toLowerCase();
+  if (ext === "pdf") return "PDF";
+  if (ext === "doc" || ext === "docx") return "DOCX";
+  if (ext === "xls" || ext === "xlsx" || ext === "csv") return "XLSX";
+  if (ext === "png") return "PNG";
+  if (ext === "jpg" || ext === "jpeg") return "JPG";
+  if (ext === "webp") return "WEBP";
+  if (ext === "eml") return "EML";
+  if (ext === "dwg" || ext === "dxf") return "DWG";
+  return fallback;
+}
+
 function mapDocument(row: DocumentRow): ArchiveDocument {
+  const versions = (row.versions ?? [])
+    .map((item) => mapDocumentVersion(item, row.author))
+    .sort((a, b) => b.version - a.version);
   return {
     id: row.id,
     reference: row.reference,
@@ -148,6 +200,7 @@ function mapDocument(row: DocumentRow): ArchiveDocument {
     ocr: row.ocr,
     storagePath: row.storage_path ?? undefined,
     legalHold: row.legal_hold,
+    versions: versions.length > 0 ? versions : undefined,
   };
 }
 
@@ -254,6 +307,17 @@ export async function signOut(): Promise<void> {
   if (error) throw new Error(message(error));
 }
 
+export async function resetPassword(email: string): Promise<void> {
+  const redirectTo = typeof window !== "undefined" ? window.location.origin : undefined;
+  const { error } = await requireSupabase().auth.resetPasswordForEmail(email, redirectTo ? { redirectTo } : undefined);
+  if (error) throw new Error(message(error));
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  const { error } = await requireSupabase().auth.updateUser({ password });
+  if (error) throw new Error(message(error));
+}
+
 export async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await requireSupabase().from("profiles").select("*").eq("id", userId).maybeSingle();
   if (error) throw new Error(message(error));
@@ -263,7 +327,7 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
 export async function loadBackendData(): Promise<BackendData> {
   const db = requireSupabase();
   const [documentsResult, contractsResult, alertsResult, auditResult] = await Promise.all([
-    db.from("documents").select("*").is("deleted_at", null).order("doc_date", { ascending: false }),
+    db.from("documents").select("*, versions:document_versions(*, creator:profiles(full_name))").is("deleted_at", null).order("doc_date", { ascending: false }),
     db.from("contracts").select("*, obligations:contract_obligations(*), history:contract_history(*)").order("created_at", { ascending: false }),
     db.from("alerts").select("*").order("due_date", { ascending: true }),
     db.from("audit_log").select("*").order("occurred_at", { ascending: false }).limit(250),
@@ -346,7 +410,118 @@ export async function persistDocument(doc: ArchiveDocument, userId: string, file
     }
   }
 
-  return { ...doc, storagePath: storagePath ?? undefined };
+  return {
+    ...doc,
+    storagePath: storagePath ?? undefined,
+    versions: [
+      {
+        id: `${doc.id}-v${doc.version}`,
+        version: doc.version,
+        date: doc.date,
+        author: doc.author,
+        size: doc.size,
+        hash: doc.hash,
+        note: "Versement initial",
+        storagePath: storagePath ?? undefined,
+      },
+    ],
+  };
+}
+
+export async function persistDocumentVersion(
+  doc: ArchiveDocument,
+  file: File,
+  note: string,
+  userId: string,
+  authorName: string,
+): Promise<ArchiveDocument> {
+  const db = requireSupabase();
+  const nextVersion = doc.version + 1;
+  const hash = await sha256File(file);
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_");
+  const storagePath = `${userId}/${doc.id}/${Date.now()}-v${nextVersion}-${safeName}`;
+  const format = inferFormat(file.name, doc.format);
+  const today = new Date().toISOString().slice(0, 10);
+  const cleanNote = note.trim() || `Nouvelle version v${nextVersion}`;
+
+  const upload = await db.storage.from("archives").upload(storagePath, file, {
+    contentType: file.type || "application/octet-stream",
+    upsert: false,
+  });
+  if (upload.error) throw new Error(message(upload.error));
+
+  const versionRow = await db
+    .from("document_versions")
+    .insert({
+      document_id: doc.id,
+      version: nextVersion,
+      storage_path: storagePath,
+      size: file.size,
+      hash,
+      note: cleanNote,
+      created_by: userId,
+    })
+    .select("id")
+    .maybeSingle();
+
+  if (versionRow.error || !versionRow.data) {
+    await db.storage.from("archives").remove([storagePath]);
+    throw new Error(versionRow.error ? message(versionRow.error) : "Action refusée selon vos habilitations.");
+  }
+
+  const updated = await db
+    .from("documents")
+    .update({
+      version: nextVersion,
+      size: file.size,
+      hash,
+      storage_path: storagePath,
+      format,
+      doc_date: today,
+    })
+    .eq("id", doc.id)
+    .select("id")
+    .maybeSingle();
+
+  if (updated.error || !updated.data) {
+    await db.from("document_versions").delete().eq("id", versionRow.data.id);
+    await db.storage.from("archives").remove([storagePath]);
+    throw new Error(updated.error ? message(updated.error) : "Mise à jour du document refusée selon vos habilitations.");
+  }
+
+  const entry: DocumentVersion = {
+    id: versionRow.data.id,
+    version: nextVersion,
+    date: today,
+    author: authorName,
+    size: file.size,
+    hash,
+    note: cleanNote,
+    storagePath,
+  };
+  const existingVersions: DocumentVersion[] = doc.versions && doc.versions.length > 0
+    ? doc.versions
+    : [{
+        id: `${doc.id}-v${doc.version}`,
+        version: doc.version,
+        date: doc.date,
+        author: doc.author,
+        size: doc.size,
+        hash: doc.hash,
+        note: "Versement initial",
+        storagePath: doc.storagePath,
+      }];
+
+  return {
+    ...doc,
+    version: nextVersion,
+    size: file.size,
+    hash,
+    storagePath,
+    format,
+    date: today,
+    versions: [entry, ...existingVersions],
+  };
 }
 
 export async function persistContract(contract: Contract, userId: string): Promise<void> {
@@ -437,13 +612,15 @@ export async function deleteAutomaticAlerts(contractId: string): Promise<void> {
 }
 
 export async function persistAlertTreatment(id: string, treated: boolean): Promise<void> {
-  const { error } = await requireSupabase().from("alerts").update({ treated }).eq("id", id);
+  const { data, error } = await requireSupabase().from("alerts").update({ treated }).eq("id", id).select("id").maybeSingle();
   if (error) throw new Error(message(error));
+  if (!data) throw new Error("Action refusée ou alerte introuvable selon vos habilitations.");
 }
 
-export async function persistAllAlertsTreated(): Promise<void> {
-  const { error } = await requireSupabase().from("alerts").update({ treated: true }).eq("treated", false);
+export async function persistAllAlertsTreated(): Promise<number> {
+  const { data, error } = await requireSupabase().from("alerts").update({ treated: true }).eq("treated", false).select("id");
   if (error) throw new Error(message(error));
+  return (data ?? []).length;
 }
 
 export async function appendAudit(entry: AuditEntry, userId: string): Promise<void> {
@@ -587,7 +764,7 @@ export async function seedBackendDemo(userId: string): Promise<{ documents: numb
 export async function fetchTrashedDocuments(): Promise<ArchiveDocument[]> {
   const { data, error } = await requireSupabase()
     .from("documents")
-    .select("*")
+    .select("*, versions:document_versions(*, creator:profiles(full_name))")
     .not("deleted_at", "is", null)
     .order("deleted_at", { ascending: false });
   if (error) throw new Error(message(error));
@@ -595,39 +772,50 @@ export async function fetchTrashedDocuments(): Promise<ArchiveDocument[]> {
 }
 
 export async function trashDocument(id: string): Promise<void> {
-  const { error } = await requireSupabase()
+  const { data, error } = await requireSupabase()
     .from("documents")
     .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(message(error));
+  if (!data) throw new Error("Action refusée ou document introuvable selon vos habilitations.");
 }
 
 export async function restoreDocument(id: string): Promise<void> {
-  const { error } = await requireSupabase()
+  const { data, error } = await requireSupabase()
     .from("documents")
     .update({ deleted_at: null })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(message(error));
+  if (!data) throw new Error("Restauration refusée ou document introuvable.");
 }
 
 export async function setDocumentLegalHold(id: string, legalHold: boolean): Promise<void> {
-  const { error } = await requireSupabase()
+  const { data, error } = await requireSupabase()
     .from("documents")
     .update({ legal_hold: legalHold })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(message(error));
+  if (!data) throw new Error("Action refusée : seul un profil habilité peut modifier le gel juridique.");
 }
 
-export async function deleteDocumentPermanently(id: string, storagePath?: string): Promise<void> {
+export async function deleteDocumentPermanently(id: string, storagePath?: string, extraStoragePaths: string[] = []): Promise<void> {
   const db = requireSupabase();
   // La policy de stockage vérifie que la fiche document existe encore :
-  // le binaire doit donc être supprimé avant la ligne SQL.
-  if (storagePath) {
-    const removed = await db.storage.from("archives").remove([storagePath]);
+  // les binaires (courant et versions) doivent donc être supprimés avant la ligne SQL.
+  const paths = Array.from(new Set([storagePath, ...extraStoragePaths].filter((path): path is string => Boolean(path))));
+  if (paths.length > 0) {
+    const removed = await db.storage.from("archives").remove(paths);
     if (removed.error) throw new Error(message(removed.error));
   }
-  const { error } = await db.from("documents").delete().eq("id", id);
+  const { data, error } = await db.from("documents").delete().eq("id", id).select("id").maybeSingle();
   if (error) throw new Error(message(error));
+  if (!data) throw new Error("Suppression définitive refusée ou document introuvable.");
 }
 
 export async function fetchProfiles(): Promise<Profile[]> {
@@ -648,6 +836,309 @@ export async function updateProfileAccess(
   if (changes.department !== undefined) patch.department = changes.department;
   if (changes.status !== undefined) patch.status = changes.status;
   if (changes.twoFactor !== undefined) patch.two_factor = changes.twoFactor;
-  const { error } = await requireSupabase().from("profiles").update(patch).eq("id", id);
+  const { data, error } = await requireSupabase().from("profiles").update(patch).eq("id", id).select("id").maybeSingle();
   if (error) throw new Error(message(error));
+  if (!data) throw new Error("Modification refusée : seul un administrateur peut modifier les habilitations.");
+}
+
+interface ShareRow {
+  id: string;
+  document_id: string;
+  token: string;
+  expires_at: string;
+  password_required: boolean;
+  allow_download: boolean;
+  revoked: boolean;
+  created_at: string;
+}
+
+function mapShare(row: ShareRow, signedUrl?: string): DocumentShare {
+  return {
+    id: row.id,
+    documentId: row.document_id,
+    token: row.token,
+    expiresAt: row.expires_at,
+    passwordRequired: row.password_required,
+    allowDownload: row.allow_download,
+    revoked: row.revoked,
+    createdAt: row.created_at,
+    signedUrl,
+  };
+}
+
+export async function fetchDocumentShares(documentId: string): Promise<DocumentShare[]> {
+  const { data, error } = await requireSupabase()
+    .from("shares")
+    .select("*")
+    .eq("document_id", documentId)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  if (error) throw new Error(message(error));
+  return ((data ?? []) as ShareRow[]).map((row) => mapShare(row));
+}
+
+export async function createDocumentShare(params: {
+  documentId: string;
+  storagePath?: string;
+  expiresDays: number;
+  passwordRequired: boolean;
+  allowDownload: boolean;
+  userId: string;
+}): Promise<DocumentShare> {
+  const db = requireSupabase();
+  const expiresSeconds = Math.max(1, params.expiresDays) * 24 * 60 * 60;
+  const expiresAt = new Date(Date.now() + expiresSeconds * 1000).toISOString();
+
+  const { data, error } = await db
+    .from("shares")
+    .insert({
+      document_id: params.documentId,
+      expires_at: expiresAt,
+      password_required: params.passwordRequired,
+      allow_download: params.allowDownload,
+      created_by: params.userId,
+    })
+    .select("*")
+    .maybeSingle();
+
+  if (error) throw new Error(message(error));
+  if (!data) throw new Error("Création du partage refusée selon vos habilitations.");
+
+  let signedUrl: string | undefined;
+  if (params.storagePath) {
+    const signed = await db.storage
+      .from("archives")
+      .createSignedUrl(params.storagePath, expiresSeconds, params.allowDownload ? { download: true } : undefined);
+    if (!signed.error && signed.data?.signedUrl) {
+      signedUrl = signed.data.signedUrl;
+    }
+  }
+
+  return mapShare(data as ShareRow, signedUrl);
+}
+
+export async function revokeDocumentShare(shareId: string): Promise<void> {
+  const { data, error } = await requireSupabase()
+    .from("shares")
+    .update({ revoked: true })
+    .eq("id", shareId)
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(message(error));
+  if (!data) throw new Error("Révocation refusée ou partage introuvable selon vos habilitations.");
+}
+
+interface WorkflowRequestRow {
+  id: string;
+  reference: string;
+  title: string;
+  requester_name: string;
+  requester_initials: string;
+  requester_color: string;
+  department: Department;
+  document_id: string | null;
+  contract_id: string | null;
+  amount: number | string;
+  current_step: number;
+  step_label: string;
+  priority: WorkflowRequest["priority"];
+  due_date: string;
+  status: WorkflowRequest["status"];
+  last_comment: string | null;
+  comments_count: number;
+  decided_at: string | null;
+}
+
+interface WorkflowRuleRow {
+  id: string;
+  amount_range: string;
+  validators: string;
+  steps_label: string;
+  delay_label: string;
+}
+
+interface ClassificationPlanRow {
+  code: string;
+  label: string;
+  retention: string;
+  children: string[] | null;
+}
+
+function mapWorkflowRequest(row: WorkflowRequestRow): WorkflowRequest {
+  return {
+    id: row.id,
+    reference: row.reference,
+    title: row.title,
+    requester: row.requester_name,
+    initials: row.requester_initials,
+    color: row.requester_color,
+    department: row.department,
+    documentId: row.document_id ?? undefined,
+    contractId: row.contract_id ?? undefined,
+    amount: Number(row.amount),
+    currentStep: row.current_step,
+    step: row.step_label,
+    priority: row.priority,
+    due: row.due_date,
+    status: row.status,
+    comments: row.comments_count,
+    lastComment: row.last_comment ?? undefined,
+    decidedAt: row.decided_at ?? undefined,
+  };
+}
+
+export async function fetchWorkflowRequests(): Promise<WorkflowRequest[]> {
+  const { data, error } = await requireSupabase()
+    .from("workflow_requests")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(message(error));
+  return ((data ?? []) as WorkflowRequestRow[]).map(mapWorkflowRequest);
+}
+
+export async function createWorkflowRequest(
+  input: {
+    reference: string;
+    title: string;
+    department: Department;
+    documentId?: string;
+    contractId?: string;
+    amount: number;
+    priority: WorkflowRequest["priority"];
+    due: string;
+    requesterName: string;
+    requesterInitials: string;
+  },
+  userId: string,
+): Promise<WorkflowRequest> {
+  const { data, error } = await requireSupabase()
+    .from("workflow_requests")
+    .insert({
+      reference: input.reference,
+      title: input.title,
+      requester_id: userId,
+      requester_name: input.requesterName,
+      requester_initials: input.requesterInitials,
+      department: input.department,
+      document_id: input.documentId || null,
+      contract_id: input.contractId || null,
+      amount: input.amount,
+      current_step: 4,
+      step_label: "Validation",
+      priority: input.priority,
+      due_date: input.due,
+      status: "En attente",
+    })
+    .select("*")
+    .maybeSingle();
+  if (error) throw new Error(message(error));
+  if (!data) throw new Error("Création de la demande refusée selon vos habilitations.");
+  return mapWorkflowRequest(data as WorkflowRequestRow);
+}
+
+export async function decideWorkflowRequest(
+  id: string,
+  decision: "approve" | "reject",
+  comment: string,
+  userId: string,
+  currentComments: number,
+): Promise<WorkflowRequest> {
+  const trimmed = comment.trim();
+  const patch = {
+    status: decision === "approve" ? "Validée" : "Modifications demandées",
+    current_step: decision === "approve" ? 5 : 3,
+    step_label: decision === "approve" ? "Signature / exécutoire" : "Modifications demandées",
+    last_comment: trimmed || null,
+    comments_count: trimmed ? currentComments + 1 : currentComments,
+    decided_by: userId,
+    decided_at: new Date().toISOString(),
+  };
+  const { data, error } = await requireSupabase()
+    .from("workflow_requests")
+    .update(patch)
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+  if (error) throw new Error(message(error));
+  if (!data) throw new Error("Décision refusée selon vos habilitations.");
+  return mapWorkflowRequest(data as WorkflowRequestRow);
+}
+
+export async function fetchWorkflowRules(): Promise<WorkflowRule[]> {
+  const { data, error } = await requireSupabase()
+    .from("workflow_rules")
+    .select("*")
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(message(error));
+  return ((data ?? []) as WorkflowRuleRow[]).map((row) => ({
+    id: row.id,
+    range: row.amount_range,
+    validators: row.validators,
+    steps: row.steps_label,
+    delay: row.delay_label,
+  }));
+}
+
+export async function createWorkflowRule(rule: Omit<WorkflowRule, "id">, userId: string): Promise<WorkflowRule> {
+  const { data, error } = await requireSupabase()
+    .from("workflow_rules")
+    .insert({
+      amount_range: rule.range,
+      validators: rule.validators,
+      steps_label: rule.steps,
+      delay_label: rule.delay,
+      created_by: userId,
+    })
+    .select("*")
+    .maybeSingle();
+  if (error) throw new Error(message(error));
+  if (!data) throw new Error("Ajout de règle refusé selon vos habilitations.");
+  const row = data as WorkflowRuleRow;
+  return {
+    id: row.id,
+    range: row.amount_range,
+    validators: row.validators,
+    steps: row.steps_label,
+    delay: row.delay_label,
+  };
+}
+
+export async function fetchClassificationPlans(): Promise<ClassificationPlanEntry[]> {
+  const { data, error } = await requireSupabase()
+    .from("classification_plans")
+    .select("*")
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(message(error));
+  return ((data ?? []) as ClassificationPlanRow[]).map((row) => ({
+    code: row.code,
+    label: row.label,
+    retention: row.retention,
+    children: row.children ?? [],
+  }));
+}
+
+export async function createClassificationPlan(
+  plan: ClassificationPlanEntry,
+  userId: string,
+): Promise<ClassificationPlanEntry> {
+  const { data, error } = await requireSupabase()
+    .from("classification_plans")
+    .insert({
+      code: plan.code,
+      label: plan.label,
+      retention: plan.retention,
+      children: plan.children,
+      created_by: userId,
+    })
+    .select("*")
+    .maybeSingle();
+  if (error) throw new Error(message(error));
+  if (!data) throw new Error("Création de rubrique refusée selon vos habilitations.");
+  const row = data as ClassificationPlanRow;
+  return {
+    code: row.code,
+    label: row.label,
+    retention: row.retention,
+    children: row.children ?? [],
+  };
 }

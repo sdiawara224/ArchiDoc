@@ -27,6 +27,7 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
+  UploadCloud,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -43,9 +44,11 @@ import {
   FileTypeBadge,
   Input,
   Modal,
+  Select,
   formatRelativeTime,
 } from "@/components/ui";
 import {
+  CONTRACT_STATUSES,
   addDays,
   cn,
   deadlineLabel,
@@ -60,6 +63,8 @@ import {
   type ArchiveDocument,
   type AuditEntry,
   type Contract,
+  type ContractStatus,
+  type DocumentVersion,
   isAutomaticAlert,
 } from "@/lib/archidoc";
 import { sha256File, uid } from "@/lib/crypto";
@@ -77,16 +82,22 @@ interface DocumentDetailsProps {
   onShare: (doc: ArchiveDocument) => void;
   onOpenContract: (contract: Contract) => void;
   onToggleLegalHold: (doc: ArchiveDocument) => void;
+  onUploadVersion?: (doc: ArchiveDocument, file: File, note: string) => Promise<void> | void;
+  onDownloadVersion?: (doc: ArchiveDocument, version: DocumentVersion) => void;
   onPrint: (doc: ArchiveDocument) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
-export function DocumentDetails({ document, contract, auditEntries, currentUserName, onClose, onDownload, onShare, onOpenContract, onToggleLegalHold, onPrint, onToast }: DocumentDetailsProps) {
+export function DocumentDetails({ document, contract, auditEntries, currentUserName, onClose, onDownload, onShare, onOpenContract, onToggleLegalHold, onUploadVersion, onDownloadVersion, onPrint, onToast }: DocumentDetailsProps) {
   const [tab, setTab] = useState<"preview" | "metadata" | "versions" | "lifecycle">("preview");
   const [zoom, setZoom] = useState(85);
   const [verified, setVerified] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [versionFormOpen, setVersionFormOpen] = useState(false);
+  const [versionFile, setVersionFile] = useState<File | null>(null);
+  const [versionNote, setVersionNote] = useState("");
+  const [uploadingVersion, setUploadingVersion] = useState(false);
 
   useEffect(() => {
     if (document) {
@@ -94,6 +105,9 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
       setZoom(85);
       setVerified(false);
       setVerifying(false);
+      setVersionFormOpen(false);
+      setVersionFile(null);
+      setVersionNote("");
     }
   }, [document?.id]);
 
@@ -256,19 +270,122 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
 
       {tab === "versions" && (
         <div className="p-5 sm:p-6">
-          <div className="flex items-center justify-between"><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Historique des versions</h3><p className="mt-0.5 text-[11px] text-slate-400">Chaque version conserve son empreinte et son auteur.</p></div><Badge tone="indigo">Version {document.version} active</Badge></div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Historique des versions</h3>
+              <p className="mt-0.5 text-[11px] text-slate-400">Chaque version conserve son empreinte et son auteur.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge tone="indigo">Version {document.version} active</Badge>
+              {onUploadVersion && (
+                <Button size="sm" variant="primary" onClick={() => setVersionFormOpen((open) => !open)}>
+                  <UploadCloud size={14} /> Nouvelle version
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {versionFormOpen && onUploadVersion && (
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!versionFile) {
+                  onToast("Fichier requis", "Sélectionnez un fichier pour créer une nouvelle version.", "error");
+                  return;
+                }
+                setUploadingVersion(true);
+                try {
+                  await onUploadVersion(document, versionFile, versionNote);
+                  setVersionFormOpen(false);
+                  setVersionFile(null);
+                  setVersionNote("");
+                } catch (error) {
+                  onToast("Mise à jour impossible", error instanceof Error ? error.message : "La nouvelle version n’a pas pu être enregistrée.", "error");
+                } finally {
+                  setUploadingVersion(false);
+                }
+              }}
+              className="mt-4 space-y-3 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 dark:border-brand-500/25 dark:bg-brand-400/[0.06]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Déposer la version v{document.version + 1}</p>
+                <span className="text-[10px] text-slate-400">Calcul SHA-256 automatique</span>
+              </div>
+              <Field label="Nouveau fichier" required>
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.eml,.dwg,.dxf"
+                  onChange={(e) => setVersionFile(e.target.files?.[0] ?? null)}
+                  className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-100 file:px-3 file:py-1 file:text-[11px] file:font-semibold file:text-brand-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                />
+              </Field>
+              <Field label="Note de révision">
+                <Input
+                  value={versionNote}
+                  onChange={(e) => setVersionNote(e.target.value)}
+                  placeholder="Ex. : Correction annexe financière après relecture"
+                />
+              </Field>
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="secondary" type="button" onClick={() => setVersionFormOpen(false)} disabled={uploadingVersion}>Annuler</Button>
+                <Button size="sm" variant="primary" type="submit" disabled={uploadingVersion}>
+                  {uploadingVersion ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
+                  Enregistrer v{document.version + 1}
+                </Button>
+              </div>
+            </form>
+          )}
+
           <div className="relative mt-6 space-y-4 before:absolute before:bottom-5 before:left-[19px] before:top-5 before:w-px before:bg-slate-200 dark:before:bg-slate-700">
-            {Array.from({ length: document.version }).map((_, index) => {
-              const version = document.version - index;
-              const current = version === document.version;
+            {(document.versions && document.versions.length > 0
+              ? document.versions
+              : Array.from({ length: document.version }).map((_, index): DocumentVersion => {
+                  const version = document.version - index;
+                  const isCurrent = version === document.version;
+                  return {
+                    id: `${document.id}-v${version}`,
+                    version,
+                    date: isCurrent ? document.date : "",
+                    author: isCurrent ? document.author : "",
+                    size: isCurrent ? document.size : 0,
+                    hash: isCurrent ? document.hash : "",
+                    note: isCurrent
+                      ? "Version validée et versée dans le fonds d’archives"
+                      : "Version antérieure — les métadonnées détaillées ne sont pas jointes à ce jeu de données.",
+                    storagePath: isCurrent ? document.storagePath : undefined,
+                  };
+                })
+            ).map((entry) => {
+              const current = entry.version === document.version;
               return (
-                <div key={version} className="relative flex gap-4">
+                <div key={entry.id} className="relative flex gap-4">
                   <span className={cn("relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2", current ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300" : "border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-800")}><History size={16} /></span>
                   <div className={cn("min-w-0 flex-1 rounded-2xl border p-4", current ? "border-brand-200 bg-brand-50/40 dark:border-brand-500/25 dark:bg-brand-400/[0.05]" : "border-slate-200 dark:border-slate-700")}>
-                    <div className="flex flex-wrap items-center gap-2"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Version {version}.0</p>{current && <Badge tone="green" className="px-2 py-0.5 text-[9px]">Courante</Badge>}{current && <span className="ml-auto text-[10px] text-slate-400">{fmtDate(document.date)}</span>}</div>
-                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{current ? "Version validée et versée dans le fonds d’archives" : "Version antérieure — les métadonnées détaillées ne sont pas jointes à ce jeu de données."}</p>
-                    {current && <div className="mt-2.5 flex items-center gap-2 text-[10px] text-slate-400"><Avatar initials={document.author.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()} size="sm" /><span>{document.author}</span><span>·</span><span>{fmtBytes(document.size)}</span></div>}
-                    {!current && <Badge tone="slate" className="mt-3">Version archivée</Badge>}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Version {entry.version}.0</p>
+                      {current && <Badge tone="green" className="px-2 py-0.5 text-[9px]">Courante</Badge>}
+                      {entry.date && <span className="ml-auto text-[10px] text-slate-400">{fmtDate(entry.date)}</span>}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{entry.note}</p>
+                    {entry.hash && <p className="mt-1.5 truncate font-mono text-[9.5px] text-slate-400">SHA-256 : {entry.hash.slice(0, 20)}…</p>}
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                      {entry.author ? (
+                        <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                          <Avatar initials={entry.author.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AD"} size="sm" />
+                          <span>{entry.author}</span>
+                          {entry.size > 0 && <><span>·</span><span>{fmtBytes(entry.size)}</span></>}
+                        </div>
+                      ) : <Badge tone="slate">Version archivée</Badge>}
+                      {(entry.storagePath || (current && !document.storagePath)) && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onDownloadVersion ? onDownloadVersion(document, entry) : onDownload(document)}
+                        >
+                          <Download size={13} /> Télécharger
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -323,25 +440,33 @@ interface ContractDetailsProps {
   documents: ArchiveDocument[];
   alerts: AlertItem[];
   currentUserName: string;
+  canEdit?: boolean;
   onClose: () => void;
   onOpenDocument: (doc: ArchiveDocument) => void;
-  onUpdateContract: (contract: Contract) => void;
+  onUpdateContract: (contract: Contract) => Promise<void> | void;
   onMarkAlert: (id: string) => void;
   onCreateAlert: (contract: Contract) => void;
   onAddDocument: (contract: Contract) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
-export function ContractDetails({ contract, documents, alerts, currentUserName, onClose, onOpenDocument, onUpdateContract, onMarkAlert, onCreateAlert, onAddDocument, onToast }: ContractDetailsProps) {
+export function ContractDetails({ contract, documents, alerts, currentUserName, canEdit = true, onClose, onOpenDocument, onUpdateContract, onMarkAlert, onCreateAlert, onAddDocument, onToast }: ContractDetailsProps) {
   const [tab, setTab] = useState<"summary" | "alerts" | "documents" | "execution">("summary");
   const [avenantOpen, setAvenantOpen] = useState(false);
   const [avenantEnd, setAvenantEnd] = useState("");
   const [avenantNote, setAvenantNote] = useState("");
+  const [obligationOpen, setObligationOpen] = useState(false);
+  const [obligationLabel, setObligationLabel] = useState("");
+  const [obligationDate, setObligationDate] = useState("");
+  const [savingContract, setSavingContract] = useState(false);
 
   useEffect(() => {
     if (contract) {
       setTab("summary");
       setAvenantEnd(contract.endDate);
+      setObligationOpen(false);
+      setObligationLabel("");
+      setObligationDate(new Date().toISOString().slice(0, 10));
     }
   }, [contract?.id]);
 
@@ -378,7 +503,21 @@ export function ContractDetails({ contract, documents, alerts, currentUserName, 
   const progress = Math.max(0, Math.min(100, ((now - start) / Math.max(1, end - start)) * 100));
   const daysToEnd = Math.ceil((end - now) / 86_400_000);
 
-  const applyAvenant = () => {
+  const commitContractUpdate = async (updated: Contract, title: string, description: string): Promise<boolean> => {
+    setSavingContract(true);
+    try {
+      await onUpdateContract(updated);
+      onToast(title, description, "success");
+      return true;
+    } catch (error) {
+      onToast("Mise à jour impossible", error instanceof Error ? error.message : "La modification n’a pas pu être enregistrée.", "error");
+      return false;
+    } finally {
+      setSavingContract(false);
+    }
+  };
+
+  const applyAvenant = async () => {
     if (!avenantEnd) return;
     const updated: Contract = {
       ...contract,
@@ -387,16 +526,50 @@ export function ContractDetails({ contract, documents, alerts, currentUserName, 
       avenants: contract.avenants + 1,
       history: [{ id: uid(), date: new Date().toISOString().slice(0, 10), label: `Avenant n°${contract.avenants + 1} — ${avenantNote || "mise à jour des dates"}`, author: currentUserName }, ...contract.history],
     };
-    onUpdateContract(updated);
-    setAvenantOpen(false);
-    setAvenantNote("");
-    onToast("Avenant enregistré", "Les dates de fin et de préavis ont été recalculées. L’historique est conservé.", "success");
+    const ok = await commitContractUpdate(updated, "Avenant enregistré", "Les dates de fin et de préavis ont été recalculées. L’historique est conservé.");
+    if (ok) {
+      setAvenantOpen(false);
+      setAvenantNote("");
+    }
   };
 
-  const toggleObligation = (id: string) => {
+  const changeStatus = async (nextStatus: ContractStatus) => {
+    if (nextStatus === contract.status) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const updated: Contract = {
+      ...contract,
+      status: nextStatus,
+      signedAt: nextStatus === "Actif" && !contract.signedAt ? today : contract.signedAt,
+      history: [{ id: uid(), date: today, label: `Statut modifié : ${contract.status} → ${nextStatus}`, author: currentUserName }, ...contract.history],
+    };
+    await commitContractUpdate(updated, "Statut mis à jour", `${contract.reference} est désormais au statut « ${nextStatus} ».`);
+  };
+
+  const toggleObligation = async (id: string) => {
+    if (!canEdit) {
+      onToast("Action réservée", "Votre rôle ne permet pas de modifier les obligations de ce contrat.", "error");
+      return;
+    }
     const updated = { ...contract, obligations: contract.obligations.map((o) => o.id === id ? { ...o, done: !o.done } : o) };
-    onUpdateContract(updated);
-    onToast("Obligation mise à jour", "Le suivi d’exécution a été actualisé.", "success");
+    await commitContractUpdate(updated, "Obligation mise à jour", "Le suivi d’exécution a été actualisé.");
+  };
+
+  const addObligation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!obligationLabel.trim() || !obligationDate) {
+      onToast("Champs requis", "Renseignez l’intitulé et la date d’échéance de l’obligation.", "error");
+      return;
+    }
+    const updated: Contract = {
+      ...contract,
+      obligations: [...contract.obligations, { id: uid(), label: obligationLabel.trim(), dueDate: obligationDate, done: false }],
+      history: [{ id: uid(), date: new Date().toISOString().slice(0, 10), label: `Obligation ajoutée — ${obligationLabel.trim()}`, author: currentUserName }, ...contract.history],
+    };
+    const ok = await commitContractUpdate(updated, "Obligation ajoutée", `${obligationLabel.trim()} · échéance le ${fmtDate(obligationDate)}.`);
+    if (ok) {
+      setObligationOpen(false);
+      setObligationLabel("");
+    }
   };
 
   return (
@@ -423,20 +596,36 @@ export function ContractDetails({ contract, documents, alerts, currentUserName, 
       >
         {tab === "summary" && (
           <div className="space-y-5 p-5 sm:p-6">
-            <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => { setAvenantEnd(contract.endDate); setAvenantOpen(true); }}><Pencil size={14} /> Créer un avenant</Button><Button variant="secondary" onClick={() => onCreateAlert(contract)}><BellRing size={14} /> Ajouter une alerte</Button><Button variant="secondary" onClick={() => {
-              const renewedStart = addDays(contract.endDate, 1);
-              const renewedEnd = addMonths(renewedStart, contract.durationMonths);
-              const updated = {
-                ...contract,
-                status: "Actif" as const,
-                startsAt: renewedStart,
-                endDate: renewedEnd,
-                noticeDeadline: subtractDays(renewedEnd, contract.noticeDays),
-                history: [{ id: uid(), date: new Date().toISOString().slice(0, 10), label: `Contrat renouvelé — nouvelle période jusqu’au ${fmtDate(renewedEnd)}`, author: currentUserName }, ...contract.history],
-              };
-              onUpdateContract(updated);
-              onToast("Contrat renouvelé", `Nouvelle période du ${fmtDate(renewedStart)} au ${fmtDate(renewedEnd)}. Les alertes ont été reprogrammées.`, "success");
-            }}><RotateCcw size={14} /> Marquer renouvelé</Button></div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" disabled={!canEdit || savingContract} onClick={() => { setAvenantEnd(contract.endDate); setAvenantOpen(true); }}><Pencil size={14} /> Créer un avenant</Button>
+              <Button variant="secondary" onClick={() => onCreateAlert(contract)}><BellRing size={14} /> Ajouter une alerte</Button>
+              <Button variant="secondary" disabled={!canEdit || savingContract} onClick={async () => {
+                const renewedStart = addDays(contract.endDate, 1);
+                const renewedEnd = addMonths(renewedStart, contract.durationMonths);
+                const updated = {
+                  ...contract,
+                  status: "Actif" as const,
+                  startsAt: renewedStart,
+                  endDate: renewedEnd,
+                  noticeDeadline: subtractDays(renewedEnd, contract.noticeDays),
+                  history: [{ id: uid(), date: new Date().toISOString().slice(0, 10), label: `Contrat renouvelé — nouvelle période jusqu’au ${fmtDate(renewedEnd)}`, author: currentUserName }, ...contract.history],
+                };
+                await commitContractUpdate(updated, "Contrat renouvelé", `Nouvelle période du ${fmtDate(renewedStart)} au ${fmtDate(renewedEnd)}. Les alertes ont été reprogrammées.`);
+              }}><RotateCcw size={14} /> Marquer renouvelé</Button>
+              {canEdit && (
+                <div className="ml-auto min-w-[190px]">
+                  <Select
+                    aria-label="Statut du contrat"
+                    value={contract.status}
+                    disabled={savingContract}
+                    onChange={(e) => { void changeStatus(e.target.value as ContractStatus); }}
+                    className="!h-9 !text-xs"
+                  >
+                    {CONTRACT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                  </Select>
+                </div>
+              )}
+            </div>
 
             <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-[#17213a] to-brand-950 p-5 text-white">
               <div className="absolute -right-10 -top-12 h-40 w-40 rounded-full border-[24px] border-white/[0.04]" />
@@ -489,8 +678,42 @@ export function ContractDetails({ contract, documents, alerts, currentUserName, 
 
         {tab === "execution" && (
           <div className="space-y-5 p-5 sm:p-6">
-            <section><div className="flex items-center justify-between"><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Obligations & livrables</h3><p className="mt-0.5 text-[11px] text-slate-400">Suivi de l’exécution du contrat</p></div><Badge tone={contract.obligations.every((o) => o.done) && contract.obligations.length > 0 ? "green" : "amber"}>{contract.obligations.filter((o) => o.done).length}/{contract.obligations.length} réalisés</Badge></div>
-              <div className="mt-3 space-y-2">{contract.obligations.length === 0 ? <div className="rounded-xl border border-dashed border-slate-200 py-7 text-center text-xs text-slate-400 dark:border-slate-700">Aucune obligation renseignée</div> : contract.obligations.map((obligation) => <Checkbox key={obligation.id} checked={obligation.done} onChange={() => toggleObligation(obligation.id)} label={obligation.label} description={`Échéance : ${fmtDate(obligation.dueDate)} · ${deadlineLabel(obligation.dueDate)}`} />)}</div>
+            <section>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Obligations & livrables</h3>
+                  <p className="mt-0.5 text-[11px] text-slate-400">Suivi de l’exécution du contrat</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge tone={contract.obligations.every((o) => o.done) && contract.obligations.length > 0 ? "green" : "amber"}>{contract.obligations.filter((o) => o.done).length}/{contract.obligations.length} réalisés</Badge>
+                  {canEdit && (
+                    <Button size="sm" variant="secondary" onClick={() => setObligationOpen((open) => !open)}>
+                      <Plus size={13} /> Ajouter
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {obligationOpen && canEdit && (
+                <form onSubmit={addObligation} className="mt-3 space-y-3 rounded-2xl border border-brand-200 bg-brand-50/50 p-4 dark:border-brand-500/25 dark:bg-brand-400/[0.06]">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_170px]">
+                    <Field label="Obligation / livrable" required>
+                      <Input value={obligationLabel} onChange={(e) => setObligationLabel(e.target.value)} placeholder="Ex. : Attestation fiscale trimestrielle" />
+                    </Field>
+                    <Field label="Échéance" required>
+                      <Input type="date" value={obligationDate} onChange={(e) => setObligationDate(e.target.value)} />
+                    </Field>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button size="sm" variant="secondary" type="button" onClick={() => setObligationOpen(false)} disabled={savingContract}>Annuler</Button>
+                    <Button size="sm" variant="primary" type="submit" disabled={savingContract}>
+                      {savingContract ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Ajouter l’obligation
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              <div className="mt-3 space-y-2">{contract.obligations.length === 0 ? <div className="rounded-xl border border-dashed border-slate-200 py-7 text-center text-xs text-slate-400 dark:border-slate-700">Aucune obligation renseignée</div> : contract.obligations.map((obligation) => <Checkbox key={obligation.id} checked={obligation.done} onChange={() => { void toggleObligation(obligation.id); }} label={obligation.label} description={`Échéance : ${fmtDate(obligation.dueDate)} · ${deadlineLabel(obligation.dueDate)}`} />)}</div>
             </section>
 
             <section className="rounded-2xl border border-slate-200 p-5 dark:border-slate-700"><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Historique du contrat</h3><div className="relative mt-5 space-y-5 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-slate-200 dark:before:bg-slate-700">
@@ -502,7 +725,7 @@ export function ContractDetails({ contract, documents, alerts, currentUserName, 
         )}
       </Drawer>
 
-      <Modal open={avenantOpen} onClose={() => setAvenantOpen(false)} title="Créer un avenant" description={`Les nouvelles dates seront calculées à partir d’un préavis de ${contract.noticeDays} jours.`} size="md" footer={<><Button variant="secondary" onClick={() => setAvenantOpen(false)}>Annuler</Button><Button variant="primary" onClick={applyAvenant}><Check size={15} /> Enregistrer l’avenant</Button></>}>
+      <Modal open={avenantOpen} onClose={() => setAvenantOpen(false)} title="Créer un avenant" description={`Les nouvelles dates seront calculées à partir d’un préavis de ${contract.noticeDays} jours.`} size="md" footer={<><Button variant="secondary" onClick={() => setAvenantOpen(false)} disabled={savingContract}>Annuler</Button><Button variant="primary" onClick={() => { void applyAvenant(); }} disabled={savingContract}>{savingContract ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Enregistrer l’avenant</Button></>}>
         <div className="space-y-4 p-5 sm:p-6">
           <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Dates actuelles</p><div className="mt-2 flex items-center justify-between gap-3 text-xs"><span className="text-slate-500">Fin : {fmtDate(contract.endDate)}</span><ArrowRight size={13} className="text-slate-300" /><span className="font-semibold text-brand-700 dark:text-brand-300">Nouvelle fin à définir</span></div></div>
           <Field label="Nouvelle date de fin" required><Input type="date" value={avenantEnd} min={contract.endDate} onChange={(e) => setAvenantEnd(e.target.value)} /></Field>

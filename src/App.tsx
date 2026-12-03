@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Database, Loader2, Share2, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Copy, Database, KeyRound, Loader2, LockKeyhole, LogOut, Share2, ShieldCheck, Sparkles, X } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
@@ -19,6 +19,7 @@ import AuthScreen from "@/components/AuthScreen";
 import { ContractDetails, DocumentDetails } from "@/components/Details";
 import { NewContractModal, NewDocumentModal } from "@/components/Forms";
 import {
+  Avatar,
   Badge,
   Button,
   Checkbox,
@@ -46,31 +47,38 @@ import {
   type ArchiveDocument,
   type AuditEntry,
   type Contract,
+  type DocumentShare,
+  type DocumentVersion,
   type View,
 } from "@/lib/archidoc";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { uid } from "@/lib/crypto";
+import { sha256File, uid } from "@/lib/crypto";
 import { copyText } from "@/lib/clipboard";
 import { alertChannels, loadAlertRules } from "@/lib/alert-rules";
 import {
   appendAudit,
   createAlert,
+  createDocumentShare,
   deleteAutomaticAlerts,
   deleteDocumentPermanently,
+  fetchDocumentShares,
   fetchProfile,
   fetchTrashedDocuments,
   getSession,
   loadBackendData,
+  revokeDocumentShare,
   persistAlertTreatment,
   persistAllAlertsTreated,
   persistContract,
   persistDocument,
+  persistDocumentVersion,
   restoreDocument,
   seedBackendDemo,
   setDocumentLegalHold,
   signedDownloadUrl,
   signOut,
   trashDocument,
+  updatePassword,
   type Profile,
 } from "@/lib/backend";
 
@@ -114,8 +122,11 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileChecked, setProfileChecked] = useState(!isSupabaseConfigured);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [demoMode, setDemoMode] = useState(!isSupabaseConfigured);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState(false);
   const [dataLoading, setDataLoading] = useState(false);
   const [seedBusy, setSeedBusy] = useState(false);
   const [seedHidden, setSeedHidden] = useState(false);
@@ -175,27 +186,41 @@ export default function App() {
         if (!mounted) return;
         setSession(current);
         if (current) {
+          setProfileChecked(false);
           try {
             const currentProfile = await fetchProfile(current.user.id);
             if (mounted) setProfile(currentProfile);
           } catch { /* profil créé au premier accès */ }
+          if (mounted) setProfileChecked(true);
+        } else {
+          setProfileChecked(true);
         }
         if (mounted) setAuthReady(true);
       })
       .catch(() => {
-        if (mounted) setAuthReady(true);
+        if (mounted) {
+          setProfileChecked(true);
+          setAuthReady(true);
+        }
       });
 
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (!mounted) return;
       setSession(next);
       if (next) {
-        if (event === "SIGNED_IN") setDemoMode(false);
+        if (event === "SIGNED_IN" || event === "PASSWORD_RECOVERY") setDemoMode(false);
+        if (event === "PASSWORD_RECOVERY") {
+          setRecoveryNotice(true);
+          setProfileOpen(true);
+        }
+        setProfileChecked(false);
         fetchProfile(next.user.id)
           .then((nextProfile) => { if (mounted) setProfile(nextProfile); })
-          .catch(() => undefined);
+          .catch(() => undefined)
+          .finally(() => { if (mounted) setProfileChecked(true); });
       } else {
         setProfile(null);
+        setProfileChecked(true);
       }
     });
 
@@ -206,7 +231,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!backendActive || !session) return;
+    if (!backendActive || !session || !profileChecked || profile?.status === "Désactivé") return;
     let cancelled = false;
     setDataLoading(true);
     loadBackendData()
@@ -224,10 +249,10 @@ export default function App() {
         if (!cancelled) setDataLoading(false);
       });
     return () => { cancelled = true; };
-  }, [backendActive, session, notify]);
+  }, [backendActive, session, profileChecked, profile?.status, notify]);
 
   useEffect(() => {
-    if (!backendActive) return;
+    if (!backendActive || !profileChecked || profile?.status === "Désactivé") return;
     if (!["admin", "archiviste"].includes(profile?.role ?? "")) {
       setTrash([]);
       return;
@@ -235,7 +260,7 @@ export default function App() {
     fetchTrashedDocuments()
       .then(setTrash)
       .catch((error) => notify("Corbeille indisponible", errorMessage(error), "error"));
-  }, [backendActive, profile?.role, notify]);
+  }, [backendActive, profileChecked, profile?.role, profile?.status, notify]);
 
   // L'espace local n'est hydraté qu'en mode démonstration. Les données
   // Supabase ne doivent jamais écraser le jeu de démonstration du navigateur.
@@ -374,24 +399,39 @@ export default function App() {
     setShareDocument(doc);
   }, []);
 
-  const markAlert = useCallback((id: string) => {
-    setAlerts((prev) => prev.map((alert) => alert.id === id ? { ...alert, treated: true } : alert));
+  const markAlert = useCallback(async (id: string) => {
     if (backendActive) {
-      void persistAlertTreatment(id, true).catch((error) => notify("Synchronisation impossible", errorMessage(error), "error"));
+      try {
+        await persistAlertTreatment(id, true);
+      } catch (error) {
+        notify("Synchronisation impossible", errorMessage(error), "error");
+        return;
+      }
     }
+    setAlerts((prev) => prev.map((alert) => alert.id === id ? { ...alert, treated: true } : alert));
     const alert = alerts.find((a) => a.id === id);
     const contract = contracts.find((c) => c.id === alert?.contractId);
     if (contract) addAudit("Modification", `Alerte traitée — ${contract.title}`, contract.reference);
   }, [alerts, backendActive, contracts, addAudit, notify]);
 
-  const markAllAlerts = useCallback(() => {
-    setAlerts((prev) => prev.map((alert) => ({ ...alert, treated: true })));
-    if (backendActive) {
-      void persistAllAlertsTreated().catch((error) => notify("Synchronisation impossible", errorMessage(error), "error"));
+  const markAllAlerts = useCallback(async () => {
+    const unreadCount = alerts.filter((alert) => !alert.treated).length;
+    if (backendActive && unreadCount > 0) {
+      try {
+        const updatedCount = await persistAllAlertsTreated();
+        if (updatedCount === 0) {
+          notify("Action réservée", "Aucune alerte modifiable selon vos habilitations.", "error");
+          return;
+        }
+      } catch (error) {
+        notify("Synchronisation impossible", errorMessage(error), "error");
+        return;
+      }
     }
+    setAlerts((prev) => prev.map((alert) => ({ ...alert, treated: true })));
     addAudit("Modification", "Traitement groupé des alertes", "ALERTES");
     notify("Alertes traitées", "Toutes les alertes ont été marquées comme traitées.", "success");
-  }, [addAudit, backendActive, notify]);
+  }, [addAudit, alerts, backendActive, notify]);
 
   const createContractAlert = useCallback((contract: Contract) => {
     const existing = alerts.find((alert) => alert.contractId === contract.id && !alert.treated && !isAutomaticAlert(alert));
@@ -446,6 +486,80 @@ export default function App() {
     setSelectedDocument(saved);
   }, [addAudit, backendActive, session]);
 
+  const uploadDocumentVersion = useCallback(async (doc: ArchiveDocument, file: File, note: string) => {
+    let updated: ArchiveDocument;
+    if (backendActive && session) {
+      updated = await persistDocumentVersion(doc, file, note, session.user.id, activeUser.name);
+    } else {
+      let hash = `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`.padEnd(64, "0").slice(0, 64);
+      try {
+        hash = await sha256File(file);
+      } catch {
+        // Contexte sans WebCrypto
+      }
+      const nextVersion = doc.version + 1;
+      const today = new Date().toISOString().slice(0, 10);
+      const ext = file.name.split(".").pop()?.toLowerCase();
+      const format: ArchiveDocument["format"] = ext === "pdf" ? "PDF" : ext === "doc" || ext === "docx" ? "DOCX" : ext === "xls" || ext === "xlsx" || ext === "csv" ? "XLSX" : ext === "png" ? "PNG" : ext === "jpg" || ext === "jpeg" ? "JPG" : ext === "webp" ? "WEBP" : ext === "eml" ? "EML" : ext === "dwg" || ext === "dxf" ? "DWG" : doc.format;
+      const previousVersions: DocumentVersion[] = doc.versions && doc.versions.length > 0
+        ? doc.versions
+        : [{
+            id: `${doc.id}-v${doc.version}`,
+            version: doc.version,
+            date: doc.date,
+            author: doc.author,
+            size: doc.size,
+            hash: doc.hash,
+            note: "Version validée et versée dans le fonds d’archives",
+            storagePath: doc.storagePath,
+          }];
+      const nextEntry: DocumentVersion = {
+        id: uid(),
+        version: nextVersion,
+        date: today,
+        author: activeUser.name,
+        size: file.size,
+        hash,
+        note: note.trim() || `Nouvelle version v${nextVersion}`,
+      };
+      updated = {
+        ...doc,
+        version: nextVersion,
+        size: file.size,
+        hash,
+        format,
+        date: today,
+        versions: [nextEntry, ...previousVersions],
+      };
+    }
+    setDocuments((prev) => prev.map((item) => item.id === doc.id ? updated : item));
+    setSelectedDocument(updated);
+    addAudit("Modification", `Nouvelle version v${updated.version} — ${updated.title}`, updated.reference);
+    notify("Version enregistrée", `${updated.reference} est désormais en v${updated.version}.`, "success");
+  }, [activeUser.name, addAudit, backendActive, notify, session]);
+
+  const downloadDocumentVersion = useCallback(async (doc: ArchiveDocument, version: DocumentVersion) => {
+    if (backendActive && version.storagePath) {
+      try {
+        const url = await signedDownloadUrl(version.storagePath);
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.download = `${doc.reference}-v${version.version}`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        addAudit("Téléchargement", `${doc.title} (v${version.version})`, doc.reference);
+        notify("Téléchargement journalisé", `${doc.reference} · v${version.version} · Empreinte ${version.hash.slice(0, 12)}…`, "success");
+      } catch (error) {
+        notify("Téléchargement impossible", errorMessage(error), "error");
+      }
+      return;
+    }
+    await downloadDocument({ ...doc, version: version.version, size: version.size || doc.size, hash: version.hash || doc.hash, date: version.date || doc.date });
+  }, [addAudit, backendActive, downloadDocument, notify]);
+
   const moveDocumentToTrash = useCallback(async (doc: ArchiveDocument) => {
     if (doc.legalHold) {
       notify("Action bloquée", "Ce document est sous gel juridique et ne peut pas être mis à la corbeille.", "error");
@@ -484,7 +598,10 @@ export default function App() {
   const purgeDocument = useCallback(async (doc: ArchiveDocument) => {
     if (backendActive) {
       try {
-        await deleteDocumentPermanently(doc.id, doc.storagePath);
+        const versionPaths = (doc.versions ?? [])
+          .map((item) => item.storagePath)
+          .filter((path): path is string => Boolean(path));
+        await deleteDocumentPermanently(doc.id, doc.storagePath, versionPaths);
       } catch (error) {
         notify("Suppression impossible", errorMessage(error), "error");
         return;
@@ -526,18 +643,18 @@ export default function App() {
     }
   }, [addAudit, backendActive, persistAutomaticAlerts, session]);
 
-  const updateContract = useCallback((updated: Contract) => {
+  const updateContract = useCallback(async (updated: Contract) => {
     const previous = contracts.find((contract) => contract.id === updated.id);
+    if (backendActive && session) {
+      await persistContract(updated, session.user.id);
+    }
     setContracts((prev) => prev.map((contract) => contract.id === updated.id ? updated : contract));
     setSelectedContract(updated);
     addAudit("Modification", updated.title, updated.reference);
     if (previous && (previous.endDate !== updated.endDate || previous.noticeDeadline !== updated.noticeDeadline)) {
       void persistAutomaticAlerts(updated, true);
     }
-    if (backendActive && session) {
-      void persistContract(updated, session.user.id).catch((error) => notify("Synchronisation impossible", errorMessage(error), "error"));
-    }
-  }, [addAudit, backendActive, contracts, notify, persistAutomaticAlerts, session]);
+  }, [addAudit, backendActive, contracts, persistAutomaticAlerts, session]);
 
   const resetData = useCallback(() => {
     if (backendActive) {
@@ -601,6 +718,7 @@ export default function App() {
 
   const unreadAlerts = alerts.filter((alert) => !alert.treated).length;
   const canManageTrash = !backendActive || ["admin", "archiviste"].includes(profile?.role ?? "");
+  const canEditContracts = !backendActive || ["admin", "archiviste", "juriste", "responsable"].includes(profile?.role ?? "");
   const selectedContractFresh = useMemo(() => selectedContract ? contracts.find((c) => c.id === selectedContract.id) ?? selectedContract : null, [contracts, selectedContract]);
 
   const navigate = (next: View) => {
@@ -637,6 +755,23 @@ export default function App() {
     return <AuthScreen onAuthenticated={() => setDemoMode(false)} onDemo={() => setDemoMode(true)} />;
   }
 
+  if (backendActive && profileChecked && profile?.status === "Désactivé") {
+    return (
+      <div className="page-bg flex min-h-screen items-center justify-center px-4 py-10 font-sans">
+        <div className="w-full max-w-md rounded-3xl border border-rose-200 bg-white p-8 text-center shadow-2xl dark:border-rose-500/25 dark:bg-[#101827]">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300"><LockKeyhole size={26} /></span>
+          <h1 className="mt-5 font-display text-xl font-bold text-slate-900 dark:text-white">Accès désactivé</h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            Le compte <strong className="text-slate-700 dark:text-slate-200">{profile.email}</strong> a été désactivé par un administrateur. Vos droits d’accès aux archives et contrats sont suspendus.
+          </p>
+          <Button variant="primary" className="mt-6 w-full" onClick={() => { void handleSignOut(); }}>
+            <LogOut size={15} /> Se déconnecter
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page-bg min-h-screen font-sans text-slate-800 dark:text-slate-200">
       <Sidebar
@@ -667,6 +802,7 @@ export default function App() {
           onNavigate={navigate}
           onToast={notify}
           user={activeUser}
+          onOpenProfile={() => setProfileOpen(true)}
           onSignOut={isSupabaseConfigured ? handleSignOut : undefined}
           backendActive={backendActive}
         />
@@ -716,8 +852,32 @@ export default function App() {
             {view === "contracts" && <ContractsView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onCreateAlert={createContractAlert} onToast={notify} />}
             {view === "calendar" && <CalendarView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onToast={notify} />}
             {view === "alerts" && <AlertsView alerts={alerts} contracts={contracts} onMarkAlert={markAlert} onMarkAllAlerts={markAllAlerts} onOpenContract={openContract} onNavigate={navigate} onToast={notify} />}
-            {view === "workflows" && <WorkflowsView onToast={notify} />}
-            {view === "classification" && <ClassificationView documents={documents} demoData={!backendActive} onToast={notify} />}
+            {view === "workflows" && (
+              <WorkflowsView
+                backendActive={backendActive}
+                canValidate={!backendActive || ["admin", "archiviste", "juriste", "responsable", "direction"].includes(profile?.role ?? "")}
+                canConfigureRules={!backendActive || ["admin", "juriste", "direction"].includes(profile?.role ?? "")}
+                userId={session?.user.id}
+                userName={activeUser.name}
+                userInitials={activeUser.initials}
+                documents={documents}
+                contracts={contracts}
+                onOpenDocument={openDocument}
+                onOpenContract={openContract}
+                onAudit={(action, target, ref) => addAudit(action, target, ref)}
+                onToast={notify}
+              />
+            )}
+            {view === "classification" && (
+              <ClassificationView
+                documents={documents}
+                demoData={!backendActive}
+                backendActive={backendActive}
+                canManagePlans={!backendActive || ["admin", "archiviste"].includes(profile?.role ?? "")}
+                userId={session?.user.id}
+                onToast={notify}
+              />
+            )}
             {view === "reports" && <ReportsView documents={documents} contracts={contracts} audit={audit} demoData={!backendActive} onToast={notify} />}
             {view === "audit" && <AuditView entries={audit} demoData={!backendActive} documentCount={documents.length} onToast={notify} />}
             {view === "users" && <UsersView backendActive={backendActive} canManageUsers={profile?.role === "admin"} onToast={notify} />}
@@ -739,6 +899,8 @@ export default function App() {
         onShare={shareDoc}
         onOpenContract={openContract}
         onToggleLegalHold={toggleLegalHold}
+        onUploadVersion={uploadDocumentVersion}
+        onDownloadVersion={downloadDocumentVersion}
         onPrint={(doc) => addAudit("Impression", doc.title, doc.reference)}
         onToast={notify}
       />
@@ -747,6 +909,7 @@ export default function App() {
         documents={documents}
         alerts={alerts}
         currentUserName={activeUser.name}
+        canEdit={canEditContracts}
         onClose={() => setSelectedContract(null)}
         onOpenDocument={openDocument}
         onUpdateContract={updateContract}
@@ -758,9 +921,23 @@ export default function App() {
       {shareDocument && (
         <ShareDialog
           document={shareDocument}
+          backendActive={backendActive}
+          canManageShares={!backendActive || ["admin", "archiviste", "juriste", "responsable", "direction"].includes(profile?.role ?? "")}
+          userId={session?.user.id}
           onClose={() => setShareDocument(null)}
           onToast={notify}
-          onShareAudit={(doc) => addAudit("Partage", `Lien de démonstration — ${doc.title}`, doc.reference)}
+          onShareAudit={(doc, detail) => addAudit("Partage", detail ?? `Lien de démonstration — ${doc.title}`, doc.reference)}
+        />
+      )}
+      {profileOpen && (
+        <ProfileDialog
+          user={activeUser}
+          department={profile?.department ?? null}
+          twoFactor={profile?.twoFactor ?? false}
+          backendActive={backendActive}
+          recoveryNotice={recoveryNotice}
+          onClose={() => { setProfileOpen(false); setRecoveryNotice(false); }}
+          onToast={notify}
         />
       )}
       <Toasts toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((toast) => toast.id !== id))} />
@@ -768,45 +945,317 @@ export default function App() {
   );
 }
 
-function ShareDialog({ document, onClose, onToast, onShareAudit }: { document: ArchiveDocument; onClose: () => void; onToast: (title: string, description?: string, kind?: ToastKind) => void; onShareAudit: (doc: ArchiveDocument) => void }) {
-  const [password, setPassword] = useState(true);
-  const [download, setDownload] = useState(false);
-  const [expiry, setExpiry] = useState("7");
-  const [link] = useState(() => `https://archidoc.entreprise.gn/s/${document.id}-${Math.random().toString(36).slice(2, 9)}`);
+function ProfileDialog({
+  user,
+  department,
+  twoFactor,
+  backendActive,
+  recoveryNotice,
+  onClose,
+  onToast,
+}: {
+  user: { name: string; email: string; role: string; initials: string };
+  department: string | null;
+  twoFactor: boolean;
+  backendActive: boolean;
+  recoveryNotice: boolean;
+  onClose: () => void;
+  onToast: (title: string, description?: string, kind?: ToastKind) => void;
+}) {
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const copy = async () => {
-    const copied = await copyText(link);
-    onShareAudit(document);
-    onToast(
-      copied ? "Lien de démonstration copié" : "Copie automatique bloquée",
-      copied
-        ? "Ce lien ne donne accès à aucun document tant que le service de partage externe n’est pas déployé."
-        : "Sélectionnez le lien affiché puis utilisez Ctrl+C. Aucun document n’est exposé par cet aperçu.",
-      copied ? "info" : "warning"
-    );
+  const savePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (newPassword.length < 8) {
+      onToast("Mot de passe trop court", "Utilisez au moins 8 caractères.", "error");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      onToast("Confirmation différente", "Les deux saisies de mot de passe doivent correspondre.", "error");
+      return;
+    }
+    setSaving(true);
+    try {
+      await updatePassword(newPassword);
+      setNewPassword("");
+      setConfirmPassword("");
+      onToast("Mot de passe mis à jour", "Votre nouveau mot de passe est actif.", "success");
+      onClose();
+    } catch (error) {
+      onToast("Mise à jour impossible", errorMessage(error), "error");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <Modal
       open
       onClose={onClose}
-      title="Aperçu du partage sécurisé"
-      description="Configurez les options d’un futur lien temporaire. Le service de partage externe n’est pas encore déployé."
+      title="Mon profil"
+      description={backendActive ? "Informations de votre session et sécurité du compte." : "Profil de démonstration locale."}
       size="md"
-      footer={<><Button variant="secondary" onClick={onClose}>Fermer</Button><Button variant="primary" onClick={copy}><Copy size={15} /> Copier le lien de démonstration</Button></>}
+      footer={<Button variant="secondary" onClick={onClose}>Fermer</Button>}
+    >
+      <div className="space-y-5 p-5 sm:p-6">
+        {recoveryNotice && (
+          <div className="rounded-xl border border-brand-200 bg-brand-50/80 px-3.5 py-2.5 text-[11.5px] font-medium text-brand-900 dark:border-brand-500/25 dark:bg-brand-400/10 dark:text-brand-200">
+            Lien de réinitialisation validé : définissez votre nouveau mot de passe ci-dessous.
+          </div>
+        )}
+        <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/40">
+          <Avatar initials={user.initials} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{user.name}</p>
+            <p className="truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Badge tone="indigo">{user.role}</Badge>
+              <Badge tone="slate">{department ?? "Tous services / non affecté"}</Badge>
+              <Badge tone={twoFactor ? "green" : "amber"}>{twoFactor ? "2FA active" : "2FA non configurée"}</Badge>
+            </div>
+          </div>
+        </div>
+
+        {backendActive ? (
+          <form onSubmit={savePassword} className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+            <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><KeyRound size={15} className="text-brand-700" /> Changer mon mot de passe</h3>
+            <Field label="Nouveau mot de passe" hint="8 caractères minimum">
+              <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+            </Field>
+            <Field label="Confirmer le mot de passe">
+              <Input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+            </Field>
+            <div className="flex justify-end pt-1">
+              <Button type="submit" size="sm" variant="primary" disabled={saving}>
+                {saving ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />} Mettre à jour
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p className="rounded-xl bg-slate-50 px-3.5 py-3 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
+            Mode démonstration locale : les habilitations et le changement de mot de passe sont disponibles lorsque le backend Supabase est actif.
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function ShareDialog({
+  document,
+  backendActive,
+  canManageShares,
+  userId,
+  onClose,
+  onToast,
+  onShareAudit,
+}: {
+  document: ArchiveDocument;
+  backendActive: boolean;
+  canManageShares: boolean;
+  userId?: string;
+  onClose: () => void;
+  onToast: (title: string, description?: string, kind?: ToastKind) => void;
+  onShareAudit: (doc: ArchiveDocument, detail?: string) => void;
+}) {
+  const [password, setPassword] = useState(true);
+  const [download, setDownload] = useState(false);
+  const [expiry, setExpiry] = useState("7");
+  const [demoLink] = useState(() => `https://archidoc.entreprise.gn/s/${document.id}-${Math.random().toString(36).slice(2, 9)}`);
+  const [shares, setShares] = useState<DocumentShare[]>([]);
+  const [loadingShares, setLoadingShares] = useState(backendActive);
+  const [creatingShare, setCreatingShare] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [latestSignedUrl, setLatestSignedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!backendActive) return;
+    let cancelled = false;
+    setLoadingShares(true);
+    fetchDocumentShares(document.id)
+      .then((rows) => { if (!cancelled) setShares(rows); })
+      .catch((error) => { if (!cancelled) onToast("Chargement impossible", errorMessage(error), "error"); })
+      .finally(() => { if (!cancelled) setLoadingShares(false); });
+    return () => { cancelled = true; };
+  }, [backendActive, document.id, onToast]);
+
+  const copyDemo = async () => {
+    const copied = await copyText(demoLink);
+    onShareAudit(document);
+    onToast(
+      copied ? "Lien de démonstration copié" : "Copie automatique bloquée",
+      copied
+        ? "Ce lien ne donne accès à aucun document tant que le service de partage externe n’est pas déployé."
+        : "Sélectionnez le lien affiché puis utilisez Ctrl+C. Aucun document n’est exposé par cet aperçu.",
+      copied ? "info" : "warning",
+    );
+  };
+
+  const createRealShare = async () => {
+    if (!backendActive || !userId) return;
+    setCreatingShare(true);
+    try {
+      const share = await createDocumentShare({
+        documentId: document.id,
+        storagePath: document.storagePath,
+        expiresDays: Number(expiry) || 7,
+        passwordRequired: password,
+        allowDownload: download,
+        userId,
+      });
+      setShares((prev) => [share, ...prev]);
+      const urlToCopy = share.signedUrl ?? share.token;
+      setLatestSignedUrl(share.signedUrl ?? null);
+      const copied = await copyText(urlToCopy);
+      onShareAudit(document, `Partage temporaire (${expiry} j) — ${document.title}`);
+      onToast(
+        share.signedUrl ? "Lien sécurisé généré" : "Partage enregistré",
+        share.signedUrl
+          ? (copied ? "L’URL signée temporaire a été copiée dans le presse-papiers." : "L’URL signée est affichée ci-dessous pour copie manuelle.")
+          : "Partage enregistré dans Supabase (ce document n’a pas encore de binaire associé).",
+        "success",
+      );
+    } catch (error) {
+      onToast("Partage impossible", errorMessage(error), "error");
+    } finally {
+      setCreatingShare(false);
+    }
+  };
+
+  const revoke = async (shareId: string) => {
+    setRevokingId(shareId);
+    try {
+      await revokeDocumentShare(shareId);
+      setShares((prev) => prev.map((s) => (s.id === shareId ? { ...s, revoked: true } : s)));
+      onShareAudit(document, `Révocation de partage — ${document.title}`);
+      onToast("Partage révoqué", "L’enregistrement a été marqué comme révoqué.", "info");
+    } catch (error) {
+      onToast("Révocation impossible", errorMessage(error), "error");
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  if (!backendActive) {
+    return (
+      <Modal
+        open
+        onClose={onClose}
+        title="Aperçu du partage sécurisé"
+        description="Configurez les options d’un futur lien temporaire. Le service de partage externe n’est pas encore déployé."
+        size="md"
+        footer={<><Button variant="secondary" onClick={onClose}>Fermer</Button><Button variant="primary" onClick={copyDemo}><Copy size={15} /> Copier le lien de démonstration</Button></>}
+      >
+        <div className="space-y-4 p-5 sm:p-6">
+          <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><Share2 size={19} /></span><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{document.title}</p><p className="mt-0.5 font-mono text-[9.5px] text-slate-400">{document.reference}</p></div><Badge tone="amber" className="ml-auto">{document.confidentiality}</Badge></div>
+          <Field label="Lien de démonstration"><div className="flex gap-2"><Input readOnly value={demoLink} className="font-mono !text-[10px]" /><Button variant="secondary" size="icon" onClick={copyDemo} aria-label="Copier le lien de démonstration"><Copy size={15} /></Button></div></Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Expiration du lien"><select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] dark:border-slate-700 dark:bg-slate-900"><option value="1">24 heures</option><option value="7">7 jours</option><option value="30">30 jours</option></select></Field>
+            <Field label="Niveau d’accès"><Input readOnly value={download ? "Lecture + téléchargement" : "Lecture seule"} /></Field>
+          </div>
+          <div className="rounded-2xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+            <Checkbox checked={password} onChange={setPassword} label="Exiger un mot de passe" description="Un code à usage unique sera généré" />
+            <Checkbox checked={download} onChange={setDownload} label="Autoriser le téléchargement" description="Sinon, consultation dans la visionneuse uniquement" />
+          </div>
+          <div className="flex items-start gap-2.5 rounded-xl bg-amber-50/70 p-3.5 text-[10.5px] leading-relaxed text-amber-700 dark:bg-amber-500/[0.06] dark:text-amber-300"><ShieldCheck size={15} className="mt-0.5 shrink-0" /><p>Ce lien est un aperçu non fonctionnel. Après raccordement du service de partage, chaque ouverture pourra être journalisée et le lien révoqué.</p></div>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Partage sécurisé"
+      description="Générez un partage tracé dans Supabase et, si le binaire est stocké, une URL signée temporaire."
+      size="md"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Fermer</Button>
+          {canManageShares && (
+            <Button variant="primary" disabled={creatingShare} onClick={() => { void createRealShare(); }}>
+              {creatingShare ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}
+              {creatingShare ? "Génération…" : "Créer le lien temporaire"}
+            </Button>
+          )}
+        </>
+      }
     >
       <div className="space-y-4 p-5 sm:p-6">
-        <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><Share2 size={19} /></span><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{document.title}</p><p className="mt-0.5 font-mono text-[9.5px] text-slate-400">{document.reference}</p></div><Badge tone="amber" className="ml-auto">{document.confidentiality}</Badge></div>
-        <Field label="Lien de démonstration"><div className="flex gap-2"><Input readOnly value={link} className="font-mono !text-[10px]" /><Button variant="secondary" size="icon" onClick={copy} aria-label="Copier le lien de démonstration"><Copy size={15} /></Button></div></Field>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Expiration du lien"><select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] dark:border-slate-700 dark:bg-slate-900"><option value="1">24 heures</option><option value="7">7 jours</option><option value="30">30 jours</option></select></Field>
-          <Field label="Niveau d’accès"><Input readOnly value={download ? "Lecture + téléchargement" : "Lecture seule"} /></Field>
+        <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><Share2 size={19} /></span>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{document.title}</p>
+            <p className="mt-0.5 font-mono text-[9.5px] text-slate-400">{document.reference}</p>
+          </div>
+          <Badge tone="amber" className="ml-auto">{document.confidentiality}</Badge>
         </div>
-        <div className="rounded-2xl border border-slate-200 px-3 py-2 dark:border-slate-700">
-          <Checkbox checked={password} onChange={setPassword} label="Exiger un mot de passe" description="Un code à usage unique sera généré" />
-          <Checkbox checked={download} onChange={setDownload} label="Autoriser le téléchargement" description="Sinon, consultation dans la visionneuse uniquement" />
+
+        {latestSignedUrl && (
+          <Field label="Lien signé généré">
+            <div className="flex gap-2">
+              <Input readOnly value={latestSignedUrl} className="font-mono !text-[10px]" />
+              <Button variant="secondary" size="icon" onClick={() => { void copyText(latestSignedUrl); onToast("Lien copié", undefined, "success"); }} aria-label="Copier le lien signé">
+                <Copy size={15} />
+              </Button>
+            </div>
+          </Field>
+        )}
+
+        {canManageShares ? (
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Expiration du lien">
+                <select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] dark:border-slate-700 dark:bg-slate-900">
+                  <option value="1">24 heures</option>
+                  <option value="7">7 jours</option>
+                  <option value="30">30 jours</option>
+                </select>
+              </Field>
+              <Field label="Niveau d’accès"><Input readOnly value={download ? "Lecture + téléchargement" : "Consultation signée"} /></Field>
+            </div>
+            <div className="rounded-2xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+              <Checkbox checked={password} onChange={setPassword} label="Exiger un mot de passe" description="Marqueur de politique enregistré sur le partage" />
+              <Checkbox checked={download} onChange={setDownload} label="Forcer le téléchargement" description="Sinon, ouverture directe dans le navigateur" />
+            </div>
+          </>
+        ) : (
+          <div className="rounded-xl bg-slate-50 px-3.5 py-3 text-[11px] text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
+            Consultation seule : votre rôle ne permet pas d’émettre ou révoquer des partages.
+          </div>
+        )}
+
+        <div>
+          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Partages enregistrés ({shares.length})</p>
+          <div className="mt-2 max-h-44 space-y-2 overflow-y-auto">
+            {loadingShares ? (
+              <div className="flex items-center gap-2 py-3 text-xs text-slate-400"><Loader2 size={14} className="animate-spin" /> Chargement…</div>
+            ) : shares.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 px-3 py-3 text-[11px] text-slate-400 dark:border-slate-700">Aucun partage actif pour ce document.</p>
+            ) : (
+              shares.map((s) => {
+                const expired = new Date(s.expiresAt).getTime() < Date.now();
+                return (
+                  <div key={s.id} className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-[11px] dark:border-slate-700">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-mono text-[10px] text-slate-600 dark:text-slate-300">Jeton {s.token.slice(0, 12)}…</p>
+                      <p className="text-[10px] text-slate-400">Expire le {fmtDate(s.expiresAt.slice(0, 10))} · {s.allowDownload ? "Téléchargement" : "Lecture"}</p>
+                    </div>
+                    <Badge tone={s.revoked ? "red" : expired ? "slate" : "green"}>{s.revoked ? "Révoqué" : expired ? "Expiré" : "Actif"}</Badge>
+                    {canManageShares && !s.revoked && !expired && (
+                      <Button size="sm" variant="ghost" disabled={revokingId === s.id} onClick={() => { void revoke(s.id); }}>
+                        {revokingId === s.id ? "…" : "Révoquer"}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
-        <div className="flex items-start gap-2.5 rounded-xl bg-amber-50/70 p-3.5 text-[10.5px] leading-relaxed text-amber-700 dark:bg-amber-500/[0.06] dark:text-amber-300"><ShieldCheck size={15} className="mt-0.5 shrink-0" /><p>Ce lien est un aperçu non fonctionnel. Après raccordement du service de partage, chaque ouverture pourra être journalisée et le lien révoqué.</p></div>
       </div>
     </Modal>
   );

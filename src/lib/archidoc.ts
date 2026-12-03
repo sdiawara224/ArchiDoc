@@ -66,6 +66,17 @@ export const DOCUMENT_TYPES: DocumentType[] = [
 
 export type Lifecycle = "Actif" | "Archive intermédiaire" | "Conservation définitive" | "À détruire";
 
+export interface DocumentVersion {
+  id: string;
+  version: number;
+  date: string;
+  author: string;
+  size: number;
+  hash: string;
+  note: string;
+  storagePath?: string;
+}
+
 export interface ArchiveDocument {
   id: string;
   reference: string;
@@ -88,6 +99,7 @@ export interface ArchiveDocument {
   ocr?: boolean;
   storagePath?: string;
   legalHold?: boolean;
+  versions?: DocumentVersion[];
 }
 
 export type ContractStatus =
@@ -99,6 +111,17 @@ export type ContractStatus =
   | "Expiré"
   | "Résilié"
   | "Archivé";
+
+export const CONTRACT_STATUSES: ContractStatus[] = [
+  "Brouillon",
+  "En validation",
+  "En attente de signature",
+  "Actif",
+  "À renouveler",
+  "Expiré",
+  "Résilié",
+  "Archivé",
+];
 
 export type ContractCategory =
   | "Client"
@@ -169,6 +192,54 @@ export interface AuditEntry {
   targetRef: string;
   ip: string;
   result: "Succès" | "Refusé";
+}
+
+export interface DocumentShare {
+  id: string;
+  documentId: string;
+  token: string;
+  expiresAt: string;
+  passwordRequired: boolean;
+  allowDownload: boolean;
+  revoked: boolean;
+  createdAt: string;
+  signedUrl?: string;
+}
+
+export interface WorkflowRequest {
+  id: string;
+  reference: string;
+  title: string;
+  requester: string;
+  initials: string;
+  color: string;
+  department: Department;
+  documentId?: string;
+  contractId?: string;
+  amount: number;
+  currentStep: number;
+  step: string;
+  priority: "Critique" | "Haute" | "Normale";
+  due: string;
+  status: "En attente" | "Validée" | "Modifications demandées";
+  comments: number;
+  lastComment?: string;
+  decidedAt?: string;
+}
+
+export interface WorkflowRule {
+  id?: string;
+  range: string;
+  validators: string;
+  steps: string;
+  delay: string;
+}
+
+export interface ClassificationPlanEntry {
+  code: string;
+  label: string;
+  retention: string;
+  children: string[];
 }
 
 export interface AppUser {

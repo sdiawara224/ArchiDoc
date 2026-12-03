@@ -15,16 +15,20 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, downloadBlob } from "@/components/ui";
-import { CLASSIFICATION_PLAN, INITIAL_DOCUMENTS, cn, type ArchiveDocument, type Department } from "@/lib/archidoc";
+import { CLASSIFICATION_PLAN, INITIAL_DOCUMENTS, cn, type ArchiveDocument, type ClassificationPlanEntry, type Department } from "@/lib/archidoc";
+import { createClassificationPlan, fetchClassificationPlans } from "@/lib/backend";
 
 interface ClassificationViewProps {
   documents: ArchiveDocument[];
   demoData: boolean;
+  backendActive?: boolean;
+  canManagePlans?: boolean;
+  userId?: string;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
 type Plan = { code: string; label: string; children: string[] };
-type CustomPlan = Plan & { retention: string };
+type CustomPlan = ClassificationPlanEntry;
 
 const BASE_COUNTS: Record<string, number> = { DIR: 428, FIN: 3_042, RH: 1_264, JUR: 1_995, ACH: 1_807, COM: 1_453, TEC: 1_816, ADM: 1_042 };
 const PLAN_DEPARTMENT: Record<string, Department> = {
@@ -58,8 +62,16 @@ function loadCustomPlans(): CustomPlan[] {
   return [];
 }
 
-export default function ClassificationView({ documents, demoData, onToast }: ClassificationViewProps) {
-  const [customPlans, setCustomPlans] = useState<CustomPlan[]>(loadCustomPlans);
+export default function ClassificationView({
+  documents,
+  demoData,
+  backendActive = false,
+  canManagePlans = true,
+  userId,
+  onToast,
+}: ClassificationViewProps) {
+  const [customPlans, setCustomPlans] = useState<CustomPlan[]>(() => (backendActive ? [] : loadCustomPlans()));
+  const [savingPlan, setSavingPlan] = useState(false);
   const [selectedCode, setSelectedCode] = useState("JUR");
   const [expanded, setExpanded] = useState<string[]>(CLASSIFICATION_PLAN.map((p) => p.code));
   const [query, setQuery] = useState("");
@@ -75,8 +87,24 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
   const retentionFor = (code: string) => customPlans.find((plan) => plan.code === code)?.retention ?? retention[code] ?? "À définir";
 
   useEffect(() => {
+    if (!backendActive) return;
+    let cancelled = false;
+    fetchClassificationPlans()
+      .then((rows) => {
+        if (cancelled) return;
+        setCustomPlans(rows);
+        setExpanded((prev) => Array.from(new Set([...prev, ...rows.map((r) => r.code)])));
+      })
+      .catch((error) => {
+        if (!cancelled) onToast("Chargement impossible", error instanceof Error ? error.message : "Erreur inconnue", "error");
+      });
+    return () => { cancelled = true; };
+  }, [backendActive, onToast]);
+
+  useEffect(() => {
+    if (backendActive) return;
     try { localStorage.setItem("archidoc-custom-plans", JSON.stringify(customPlans)); } catch { /* stockage indisponible */ }
-  }, [customPlans]);
+  }, [backendActive, customPlans]);
 
   const counts = useMemo(() => {
     const result: Record<string, number> = {};
@@ -104,7 +132,7 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
     onToast("Plan de classement exporté", "L’arborescence et les règles de conservation ont été exportées.", "success");
   };
 
-  const addPlan = () => {
+  const addPlan = async () => {
     const code = newCode.trim().toUpperCase();
     const label = newLabel.trim();
     if (!/^[A-Z0-9]{2,8}$/.test(code) || !label) {
@@ -116,14 +144,30 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
       return;
     }
     const children = newChildren.split(",").map((child) => child.trim()).filter(Boolean);
-    setCustomPlans((prev) => [...prev, { code, label, children, retention: newRetention }]);
+    const entry: CustomPlan = { code, label, children, retention: newRetention };
+
+    if (backendActive && userId) {
+      setSavingPlan(true);
+      try {
+        const saved = await createClassificationPlan(entry, userId);
+        setCustomPlans((prev) => [...prev, saved]);
+      } catch (error) {
+        onToast("Création impossible", error instanceof Error ? error.message : "Erreur inconnue", "error");
+        return;
+      } finally {
+        setSavingPlan(false);
+      }
+    } else {
+      setCustomPlans((prev) => [...prev, entry]);
+    }
+
     setExpanded((prev) => [...prev, code]);
     setSelectedCode(code);
     setNewOpen(false);
     setNewCode("");
     setNewLabel("");
     setNewChildren("");
-    onToast("Rubrique créée", `${code} · ${label} a été ajouté au plan local.`, "success");
+    onToast("Rubrique créée", backendActive ? `${code} · ${label} a été enregistré dans Supabase.` : `${code} · ${label} a été ajouté au plan local.`, "success");
   };
 
   return (
@@ -132,7 +176,14 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
         eyebrow="Référentiel documentaire"
         title="Plan de classement"
         description="Organisez les documents par direction, service et type de dossier. Chaque versement applique une règle de conservation et une numérotation automatique."
-        actions={<><Button variant="secondary" onClick={exportPlan}><Download size={16} /> Exporter</Button><Button variant="primary" onClick={() => setNewOpen(true)}><FolderPlus size={16} /> Nouvelle rubrique</Button></>}
+        actions={
+          <>
+            <Button variant="secondary" onClick={exportPlan}><Download size={16} /> Exporter</Button>
+            {(!backendActive || canManagePlans) && (
+              <Button variant="primary" onClick={() => setNewOpen(true)}><FolderPlus size={16} /> Nouvelle rubrique</Button>
+            )}
+          </>
+        }
       />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
@@ -248,9 +299,9 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
         open={newOpen}
         onClose={() => setNewOpen(false)}
         title="Nouvelle rubrique"
-        description="Ajoutez une rubrique personnalisée au plan de classement de ce navigateur."
+        description={backendActive ? "Ajoutez une rubrique personnalisée au plan de classement Supabase." : "Ajoutez une rubrique personnalisée au plan de classement de ce navigateur."}
         size="md"
-        footer={<><Button variant="secondary" onClick={() => setNewOpen(false)}>Annuler</Button><Button variant="primary" onClick={addPlan}><FolderPlus size={15} /> Créer la rubrique</Button></>}
+        footer={<><Button variant="secondary" onClick={() => setNewOpen(false)} disabled={savingPlan}>Annuler</Button><Button variant="primary" onClick={() => { void addPlan(); }} disabled={savingPlan}><FolderPlus size={15} /> {savingPlan ? "Enregistrement…" : "Créer la rubrique"}</Button></>}
       >
         <div className="space-y-4 p-5 sm:p-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[120px_minmax(0,1fr)]">
