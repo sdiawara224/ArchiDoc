@@ -8,9 +8,7 @@ import {
   FileSignature,
   Files,
   FolderTree,
-  HardDrive,
   LayoutDashboard,
-  LockKeyhole,
   PanelLeftClose,
   Pin,
   Settings,
@@ -256,24 +254,8 @@ export default function Sidebar({
           <ul className="space-y-0.5">{ADMINISTRATION.map(renderItem)}</ul>
         </nav>
 
-        <div className="relative z-10 shrink-0 border-t border-white/[0.06] bg-[#0c1425] p-3.5 pt-3 dark:bg-[#080d17]">
-          <div className="rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.02] p-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-400/15 text-brand-300">
-                <HardDrive size={15} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-slate-300">{backendActive ? "Stockage privé" : "Stockage navigateur"}</p>
-                <p className="truncate text-[10px] text-slate-500">{backendActive ? "Capacité non supervisée" : "Données de démonstration"}</p>
-              </div>
-            </div>
-            <div className="mt-2.5 flex items-center gap-1.5 border-t border-white/[0.06] pt-2 text-[9.5px] text-slate-500">
-              <LockKeyhole size={11} className={backendActive ? "text-emerald-400" : "text-slate-500"} />
-              <span>{backendActive ? "Bucket privé · accès RLS" : "Aucune sauvegarde serveur"}</span>
-            </div>
-          </div>
-
-          <div className="mt-2 flex items-center gap-1">
+        <div className="relative z-10 shrink-0 border-t border-white/[0.06] bg-[#0c1425] p-3.5 dark:bg-[#080d17]">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => navigate("settings")}
