@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -10,15 +10,15 @@ import {
   FileSignature,
   GitBranch,
   MessageSquareText,
-  MoreHorizontal,
   Play,
   Plus,
   RefreshCw,
+  Save,
   Settings2,
   UserCheck,
   X,
 } from "lucide-react";
-import { Avatar, Badge, Button, PageHeader, Toggle } from "@/components/ui";
+import { Avatar, Badge, Button, Field, Input, Modal, PageHeader, Select, Toggle } from "@/components/ui";
 import { cn, fmtMoney } from "@/lib/archidoc";
 
 interface WorkflowsViewProps {
@@ -35,6 +35,24 @@ const steps = [
   { label: "Archivage", icon: FileCheck2 },
 ];
 
+type ValidationRule = { range: string; validators: string; steps: string; delay: string };
+
+const initialRules: ValidationRule[] = [
+  { range: "Moins de 50 M GNF", validators: "Responsable de service", steps: "2 étapes", delay: "24 h" },
+  { range: "50 M à 500 M GNF", validators: "Responsable + Juriste", steps: "3 étapes", delay: "48 h" },
+  { range: "500 M à 2 Md GNF", validators: "Direction financière + Juriste", steps: "4 étapes", delay: "72 h" },
+  { range: "Plus de 2 Md GNF", validators: "Direction générale", steps: "5 étapes", delay: "5 jours" },
+];
+
+function loadStored<T>(key: string, fallback: T): T {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? "null") as T | null;
+    return value ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 const initialTasks = [
   { id: "wf-1", reference: `JUR-CTR-${new Date().getFullYear()}-0071`, title: "Mission d’audit et de contrôle interne", requester: "Mariama Condé", initials: "MC", color: "from-rose-500 to-pink-600", amount: 145_000_000, step: "Validation direction générale", due: "Aujourd’hui", comments: 3, documents: 4, priority: "Haute" },
   { id: "wf-2", reference: `JUR-AVN-${new Date().getFullYear()}-0021`, title: "Avenant n°3 — bail des locaux de Kaloum", requester: "Fatoumata Bah", initials: "FB", color: "from-sky-500 to-cyan-600", amount: 1_200_000_000, step: "Visa du responsable financier", due: "Demain", comments: 1, documents: 2, priority: "Critique" },
@@ -43,15 +61,56 @@ const initialTasks = [
 ];
 
 export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
-  const [tasks, setTasks] = useState(initialTasks);
+  const [tasks, setTasks] = useState(() => loadStored("archidoc-workflow-tasks", initialTasks));
   const [selectedId, setSelectedId] = useState(initialTasks[0].id);
   const [comment, setComment] = useState("");
-  const [delegation, setDelegation] = useState(false);
-  const [autoReminders, setAutoReminders] = useState(true);
+  const [delegation, setDelegation] = useState(() => loadStored("archidoc-workflow-delegation", false));
+  const [autoReminders, setAutoReminders] = useState(() => loadStored("archidoc-workflow-reminders", true));
+  const [rules, setRules] = useState<ValidationRule[]>(() => loadStored("archidoc-workflow-rules", initialRules));
+  const [ruleOpen, setRuleOpen] = useState(false);
+  const [ruleRange, setRuleRange] = useState("");
+  const [ruleValidators, setRuleValidators] = useState("");
+  const [ruleSteps, setRuleSteps] = useState("2");
+  const [ruleDelay, setRuleDelay] = useState("24");
+  const [previewFile, setPreviewFile] = useState<string | null>(null);
   const selected = tasks.find((t) => t.id === selectedId) ?? tasks[0];
+
+  useEffect(() => {
+    try { localStorage.setItem("archidoc-workflow-tasks", JSON.stringify(tasks)); } catch { /* stockage indisponible */ }
+  }, [tasks]);
+
+  useEffect(() => {
+    try { localStorage.setItem("archidoc-workflow-rules", JSON.stringify(rules)); } catch { /* stockage indisponible */ }
+  }, [rules]);
+
+  useEffect(() => {
+    try { localStorage.setItem("archidoc-workflow-delegation", JSON.stringify(delegation)); } catch { /* stockage indisponible */ }
+  }, [delegation]);
+
+  useEffect(() => {
+    try { localStorage.setItem("archidoc-workflow-reminders", JSON.stringify(autoReminders)); } catch { /* stockage indisponible */ }
+  }, [autoReminders]);
+
+  const addRule = () => {
+    if (!ruleRange.trim() || !ruleValidators.trim()) {
+      onToast("Champs requis", "Renseignez le seuil et les valideurs requis.", "error");
+      return;
+    }
+    const steps = Math.max(1, Math.round(Number(ruleSteps) || 1));
+    const delay = Math.max(1, Math.round(Number(ruleDelay) || 1));
+    setRules((prev) => [...prev, { range: ruleRange.trim(), validators: ruleValidators.trim(), steps: `${steps} étape${steps > 1 ? "s" : ""}`, delay: delay >= 48 && delay % 24 === 0 ? `${delay / 24} jours` : `${delay} h` }]);
+    setRuleOpen(false);
+    setRuleRange("");
+    setRuleValidators("");
+    onToast("Règle ajoutée", "Le nouveau seuil de validation a été enregistré localement.", "success");
+  };
 
   const decide = (decision: "approve" | "reject") => {
     if (!selected) return;
+    if (decision === "reject" && !comment.trim()) {
+      onToast("Commentaire requis", "Précisez les modifications attendues avant de renvoyer la demande.", "error");
+      return;
+    }
     setTasks((prev) => prev.filter((t) => t.id !== selected.id));
     setSelectedId(tasks.find((t) => t.id !== selected.id)?.id ?? "");
     onToast(
@@ -68,7 +127,7 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
         eyebrow="Workflows"
         title="Centre de validation"
         description="Examinez les demandes, commentez les pièces et suivez chaque circuit jusqu’à la signature et l’archivage."
-        actions={<Button variant="secondary" onClick={() => onToast("Configuration des circuits", "Les seuils de validation sont paramétrables par montant et type de contrat.", "info")}><Settings2 size={16} /> Configurer les circuits</Button>}
+        actions={<Button variant="secondary" onClick={() => document.getElementById("workflow-rules")?.scrollIntoView({ behavior: "smooth", block: "start" })}><Settings2 size={16} /> Configurer les circuits</Button>}
       />
 
       <section className="card p-5 sm:p-6">
@@ -145,7 +204,6 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
                   <h2 className="mt-2 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">{selected.title}</h2>
                   <p className="mt-1 text-xs text-slate-400">Demandé par <strong className="font-semibold text-slate-600 dark:text-slate-300">{selected.requester}</strong> · {selected.step}</p>
                 </div>
-                <button type="button" className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-400 dark:border-slate-700" aria-label="Plus d’actions"><MoreHorizontal size={17} /></button>
               </div>
 
               <div className="grid grid-cols-1 gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_240px]">
@@ -160,7 +218,7 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
                     <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">Pièces à examiner</h3>
                     <div className="mt-2.5 space-y-2">
                       {["Contrat — version finale.pdf", "Annexe financière.xlsx", "Fiche de demande.pdf"].slice(0, Math.min(3, selected.documents)).map((file, i) => (
-                        <button key={file} type="button" onClick={() => onToast("Aperçu du document", `${file} ouvert dans la visionneuse.`, "info")} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-indigo-200 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500/30">
+                        <button key={file} type="button" onClick={() => setPreviewFile(file)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-indigo-200 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500/30">
                           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-500 dark:bg-rose-500/15"><FileCheck2 size={15} /></span>
                           <span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200">{file}</span><span className="text-[9.5px] text-slate-400">Version {i + 1} · PDF/A · Empreinte vérifiée</span></span>
                           <ChevronRight size={14} className="text-slate-300" />
@@ -189,8 +247,8 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
 
                   <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Délégation & relances</p>
-                    <Toggle checked={delegation} onChange={setDelegation} label="Déléguer mon visa" description="À Mariama Condé" />
-                    <Toggle checked={autoReminders} onChange={setAutoReminders} label="Relances automatiques" description="Toutes les 48 heures" />
+                    <Toggle checked={delegation} onChange={(value) => { setDelegation(value); onToast(value ? "Délégation activée" : "Délégation désactivée", "Préférence conservée dans ce navigateur pour ce circuit de démonstration.", "info"); }} label="Déléguer mon visa" description="À Mariama Condé · préférence locale" />
+                    <Toggle checked={autoReminders} onChange={(value) => { setAutoReminders(value); onToast(value ? "Relances activées" : "Relances désactivées", "Préférence conservée dans ce navigateur. Aucun envoi sans service de messagerie.", "info"); }} label="Relances automatiques" description="Toutes les 48 heures · préférence locale" />
                   </div>
                 </div>
               </div>
@@ -207,27 +265,57 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
         </div>
       )}
 
-      <section className="card p-5 sm:p-6">
+      <section id="workflow-rules" className="card scroll-mt-24 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Règles de validation par montant</h2><p className="mt-0.5 text-[11px] text-slate-400">Exemple de circuit paramétrable pour les contrats fournisseurs</p></div>
-          <Button size="sm" variant="secondary" onClick={() => onToast("Règle ajoutée", "Un nouveau seuil de validation a été créé.", "success")}><Plus size={14} /> Ajouter une règle</Button>
+          <div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Règles de validation par montant</h2><p className="mt-0.5 text-[11px] text-slate-400">Circuit paramétrable pour les contrats fournisseurs · enregistré dans ce navigateur</p></div>
+          <Button size="sm" variant="secondary" onClick={() => setRuleOpen(true)}><Plus size={14} /> Ajouter une règle</Button>
         </div>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[650px] text-left text-xs">
             <thead><tr className="border-b border-slate-100 text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-800"><th className="pb-3 font-semibold">Seuil</th><th className="pb-3 font-semibold">Valideurs requis</th><th className="pb-3 font-semibold">Circuit</th><th className="pb-3 font-semibold">Délai cible</th><th className="pb-3 text-right font-semibold">Statut</th></tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {[
-                { range: "Moins de 50 M GNF", validators: "Responsable de service", steps: "2 étapes", delay: "24 h" },
-                { range: "50 M à 500 M GNF", validators: "Responsable + Juriste", steps: "3 étapes", delay: "48 h" },
-                { range: "500 M à 2 Md GNF", validators: "Direction financière + Juriste", steps: "4 étapes", delay: "72 h" },
-                { range: "Plus de 2 Md GNF", validators: "Direction générale", steps: "5 étapes", delay: "5 jours" },
-              ].map((rule, i) => (
-                <tr key={rule.range}><td className="py-3.5 font-semibold text-slate-700 dark:text-slate-200"><CircleDollarSign size={13} className="mr-2 inline text-indigo-500" />{rule.range}</td><td className="py-3.5 text-slate-500 dark:text-slate-400">{rule.validators}</td><td className="py-3.5"><Badge tone="slate">{rule.steps}</Badge></td><td className="py-3.5 text-slate-500 dark:text-slate-400">{rule.delay}</td><td className="py-3.5 text-right"><Badge tone={i === 3 ? "violet" : "green"} dot>Actif</Badge></td></tr>
+              {rules.map((rule, i) => (
+                <tr key={`${rule.range}-${i}`}><td className="py-3.5 font-semibold text-slate-700 dark:text-slate-200"><CircleDollarSign size={13} className="mr-2 inline text-indigo-500" />{rule.range}</td><td className="py-3.5 text-slate-500 dark:text-slate-400">{rule.validators}</td><td className="py-3.5"><Badge tone="slate">{rule.steps}</Badge></td><td className="py-3.5 text-slate-500 dark:text-slate-400">{rule.delay}</td><td className="py-3.5 text-right"><Badge tone={i === rules.length - 1 ? "violet" : "green"} dot>Actif</Badge></td></tr>
               ))}
             </tbody>
           </table>
         </div>
       </section>
+
+      <Modal
+        open={Boolean(previewFile)}
+        onClose={() => setPreviewFile(null)}
+        title={previewFile ?? "Aperçu du document"}
+        description="Aperçu de démonstration d’une pièce du circuit de validation."
+        size="md"
+        footer={<Button variant="secondary" onClick={() => setPreviewFile(null)}>Fermer</Button>}
+      >
+        <div className="p-5 sm:p-6">
+          <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-900/30">
+            <FileCheck2 size={30} className="text-indigo-500" />
+            <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">{previewFile}</p>
+            <p className="mt-1 text-[11px] text-slate-400">Le binaire original sera affiché ici lorsqu’un stockage documentaire sera rattaché à ce circuit.</p>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={ruleOpen}
+        onClose={() => setRuleOpen(false)}
+        title="Nouvelle règle de validation"
+        description="Définissez un seuil, les valideurs et le délai cible du circuit."
+        size="md"
+        footer={<><Button variant="secondary" onClick={() => setRuleOpen(false)}>Annuler</Button><Button variant="primary" onClick={addRule}><Save size={15} /> Enregistrer la règle</Button></>}
+      >
+        <div className="space-y-4 p-5 sm:p-6">
+          <Field label="Seuil ou plage de montant" required><Input value={ruleRange} onChange={(e) => setRuleRange(e.target.value)} placeholder="Ex. : 500 M à 1 Md GNF" autoFocus /></Field>
+          <Field label="Valideurs requis" required><Input value={ruleValidators} onChange={(e) => setRuleValidators(e.target.value)} placeholder="Ex. : Responsable + Juriste" /></Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Nombre d’étapes"><Input type="number" min="1" step="1" value={ruleSteps} onChange={(e) => setRuleSteps(e.target.value)} /></Field>
+            <Field label="Délai cible (heures)"><Select value={ruleDelay} onChange={(e) => setRuleDelay(e.target.value)}><option value="24">24 h</option><option value="48">48 h</option><option value="72">72 h</option><option value="120">5 jours</option></Select></Field>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

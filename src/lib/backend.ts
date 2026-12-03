@@ -6,6 +6,7 @@ import {
   INITIAL_AUDIT,
   INITIAL_CONTRACTS,
   INITIAL_DOCUMENTS,
+  AUTO_ALERT_PREFIX,
   type AlertItem,
   type ArchiveDocument,
   type AuditEntry,
@@ -53,6 +54,7 @@ interface DocumentRow {
   contract_id: string | null;
   ocr: boolean;
   storage_path: string | null;
+  legal_hold: boolean;
 }
 
 interface ContractRow {
@@ -145,6 +147,7 @@ function mapDocument(row: DocumentRow): ArchiveDocument {
     contractId: row.contract_id ?? undefined,
     ocr: row.ocr,
     storagePath: row.storage_path ?? undefined,
+    legalHold: row.legal_hold,
   };
 }
 
@@ -312,6 +315,7 @@ export async function persistDocument(doc: ArchiveDocument, userId: string, file
     contract_id: doc.contractId ?? null,
     ocr: doc.ocr ?? false,
     storage_path: storagePath,
+    legal_hold: doc.legalHold ?? false,
     created_by: userId,
   };
 
@@ -331,7 +335,15 @@ export async function persistDocument(doc: ArchiveDocument, userId: string, file
       note: "Versement initial",
       created_by: userId,
     });
-    if (version.error) throw new Error(message(version.error));
+    if (version.error) {
+      // La suppression directe est réservée à la corbeille. Le rollback passe
+      // par une fonction SQL étroite : créateur, document récent, sans version.
+      const rollback = await db.rpc("rollback_failed_document", { p_document_id: doc.id });
+      if (rollback.error) throw new Error(message(rollback.error));
+      const removed = await db.storage.from("archives").remove([storagePath]);
+      if (removed.error) throw new Error(message(removed.error));
+      throw new Error(message(version.error));
+    }
   }
 
   return { ...doc, storagePath: storagePath ?? undefined };
@@ -368,9 +380,12 @@ export async function persistContract(contract: Contract, userId: string): Promi
   const saved = await db.from("contracts").upsert(row, { onConflict: "id" });
   if (saved.error) throw new Error(message(saved.error));
 
+  // La liste applicative fait foi : même vide, elle doit supprimer les
+  // obligations retirées du contrat. Sinon une suppression côté interface
+  // laissait d'anciennes échéances actives dans Supabase.
+  const removed = await db.from("contract_obligations").delete().eq("contract_id", contract.id);
+  if (removed.error) throw new Error(message(removed.error));
   if (contract.obligations.length > 0) {
-    const removed = await db.from("contract_obligations").delete().eq("contract_id", contract.id);
-    if (removed.error) throw new Error(message(removed.error));
     const obligations = await db.from("contract_obligations").insert(
       contract.obligations.map((item) => ({
         id: item.id,
@@ -396,6 +411,29 @@ export async function persistContract(contract: Contract, userId: string): Promi
     );
     if (history.error) throw new Error(message(history.error));
   }
+}
+
+export async function createAlert(alert: AlertItem): Promise<void> {
+  const { error } = await requireSupabase().from("alerts").insert({
+    id: alert.id,
+    contract_id: alert.contractId,
+    kind: alert.kind,
+    due_date: alert.dueDate,
+    message: alert.message,
+    priority: alert.priority,
+    treated: alert.treated,
+    channels: alert.channels,
+  });
+  if (error) throw new Error(message(error));
+}
+
+export async function deleteAutomaticAlerts(contractId: string): Promise<void> {
+  const { error } = await requireSupabase()
+    .from("alerts")
+    .delete()
+    .eq("contract_id", contractId)
+    .like("message", `${AUTO_ALERT_PREFIX}%`);
+  if (error) throw new Error(message(error));
 }
 
 export async function persistAlertTreatment(id: string, treated: boolean): Promise<void> {
@@ -511,6 +549,7 @@ export async function seedBackendDemo(userId: string): Promise<{ documents: numb
     contract_id: doc.contractId ? contractIds.get(doc.contractId) ?? null : null,
     ocr: doc.ocr ?? false,
     storage_path: null,
+    legal_hold: doc.legalHold ?? false,
     created_by: userId,
   }));
   const insertedDocuments = await db.from("documents").insert(documentRows);
@@ -544,4 +583,71 @@ export async function seedBackendDemo(userId: string): Promise<{ documents: numb
   if (insertedAudit.error) throw new Error(message(insertedAudit.error));
 
   return { documents: documentRows.length, contracts: contractRows.length, alerts: alertRows.length };
+}
+export async function fetchTrashedDocuments(): Promise<ArchiveDocument[]> {
+  const { data, error } = await requireSupabase()
+    .from("documents")
+    .select("*")
+    .not("deleted_at", "is", null)
+    .order("deleted_at", { ascending: false });
+  if (error) throw new Error(message(error));
+  return ((data ?? []) as DocumentRow[]).map(mapDocument);
+}
+
+export async function trashDocument(id: string): Promise<void> {
+  const { error } = await requireSupabase()
+    .from("documents")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error(message(error));
+}
+
+export async function restoreDocument(id: string): Promise<void> {
+  const { error } = await requireSupabase()
+    .from("documents")
+    .update({ deleted_at: null })
+    .eq("id", id);
+  if (error) throw new Error(message(error));
+}
+
+export async function setDocumentLegalHold(id: string, legalHold: boolean): Promise<void> {
+  const { error } = await requireSupabase()
+    .from("documents")
+    .update({ legal_hold: legalHold })
+    .eq("id", id);
+  if (error) throw new Error(message(error));
+}
+
+export async function deleteDocumentPermanently(id: string, storagePath?: string): Promise<void> {
+  const db = requireSupabase();
+  // La policy de stockage vérifie que la fiche document existe encore :
+  // le binaire doit donc être supprimé avant la ligne SQL.
+  if (storagePath) {
+    const removed = await db.storage.from("archives").remove([storagePath]);
+    if (removed.error) throw new Error(message(removed.error));
+  }
+  const { error } = await db.from("documents").delete().eq("id", id);
+  if (error) throw new Error(message(error));
+}
+
+export async function fetchProfiles(): Promise<Profile[]> {
+  const { data, error } = await requireSupabase()
+    .from("profiles")
+    .select("*")
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(message(error));
+  return ((data ?? []) as ProfileRow[]).map(mapProfile);
+}
+
+export async function updateProfileAccess(
+  id: string,
+  changes: { role?: string; department?: Department | null; status?: string; twoFactor?: boolean },
+): Promise<void> {
+  const patch: Record<string, unknown> = {};
+  if (changes.role !== undefined) patch.role = changes.role;
+  if (changes.department !== undefined) patch.department = changes.department;
+  if (changes.status !== undefined) patch.status = changes.status;
+  if (changes.twoFactor !== undefined) patch.two_factor = changes.twoFactor;
+  const { error } = await requireSupabase().from("profiles").update(patch).eq("id", id);
+  if (error) throw new Error(message(error));
 }

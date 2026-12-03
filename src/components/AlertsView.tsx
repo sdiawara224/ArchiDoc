@@ -17,6 +17,7 @@ import {
 import { Badge, Button, EmptyState, PageHeader, Select } from "@/components/ui";
 import {
   cn,
+  daysUntil,
   deadlineLabel,
   fmtDayMonth,
   fmtMoney,
@@ -74,7 +75,7 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
           { label: "À traiter", value: pending.length, icon: BellRing, color: "indigo", detail: "Toutes priorités" },
           { label: "Critiques", value: pending.filter((a) => a.priority === "Critique").length, icon: ShieldAlert, color: "rose", detail: "Action immédiate" },
           { label: "Priorité haute", value: pending.filter((a) => a.priority === "Haute").length, icon: AlertTriangle, color: "amber", detail: "Sous 30 jours" },
-          { label: "Traitées", value: alerts.filter((a) => a.treated).length, icon: CheckCircle2, color: "emerald", detail: "Ce mois-ci" },
+          { label: "Traitées", value: alerts.filter((a) => a.treated).length, icon: CheckCircle2, color: "emerald", detail: "Dans le journal chargé" },
         ].map((stat) => (
           <div key={stat.label} className="card flex items-center gap-3 p-4">
             <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.color === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.color === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300", stat.color === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", stat.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300")}>
@@ -118,7 +119,7 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
               {filtered.map((alert) => {
                 const contract = contracts.find((c) => c.id === alert.contractId);
                 if (!contract) return null;
-                const overdue = new Date(alert.dueDate).getTime() < Date.now();
+                const overdue = daysUntil(alert.dueDate) < 0;
                 return (
                   <article key={alert.id} className={cn("relative p-4 transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/30 sm:p-5", !alert.treated && "bg-white dark:bg-transparent")}>
                     {!alert.treated && <span className={cn("absolute inset-y-0 left-0 w-0.5", alert.priority === "Critique" ? "bg-rose-500" : alert.priority === "Haute" ? "bg-amber-500" : "bg-sky-500")} />}

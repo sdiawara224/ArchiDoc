@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   CheckCircle2,
@@ -16,9 +16,12 @@ import {
 } from "lucide-react";
 import { Badge, Button, EmptyState, PageHeader, Select, downloadBlob, formatRelativeTime } from "@/components/ui";
 import { cn, fmtNumber, type AuditEntry } from "@/lib/archidoc";
+import { sha256File } from "@/lib/crypto";
 
 interface AuditViewProps {
   entries: AuditEntry[];
+  demoData: boolean;
+  documentCount: number;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
@@ -29,11 +32,18 @@ const actionTone = (action: AuditEntry["action"]) => {
   return "blue";
 };
 
-export default function AuditView({ entries, onToast }: AuditViewProps) {
+export default function AuditView({ entries, demoData, documentCount, onToast }: AuditViewProps) {
   const [query, setQuery] = useState("");
   const [action, setAction] = useState<"all" | AuditEntry["action"]>("all");
   const [result, setResult] = useState<"all" | AuditEntry["result"]>("all");
   const [verifying, setVerifying] = useState(false);
+  const [digest, setDigest] = useState("");
+  const [verifiedAt, setVerifiedAt] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setDigest("");
+    setVerifiedAt(null);
+  }, [query, action, result, entries]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("fr");
@@ -53,12 +63,19 @@ export default function AuditView({ entries, onToast }: AuditViewProps) {
     onToast("Journal exporté", `${filtered.length} événements exportés avec leur horodatage.`, "success");
   };
 
-  const verifyIntegrity = () => {
+  const verifyIntegrity = async () => {
     setVerifying(true);
-    window.setTimeout(() => {
+    try {
+      const payload = filtered.map((entry) => [entry.id, entry.date, entry.user, entry.action, entry.targetRef, entry.result].join("|")).join("\n");
+      const hash = await sha256File(new Blob([payload], { type: "text/plain" }));
+      setDigest(hash);
+      setVerifiedAt(new Date());
+      onToast("Empreinte recalculée", `L’empreinte SHA-256 des ${filtered.length} événements affichés a été calculée localement.`, "success");
+    } catch {
+      onToast("Vérification impossible", "Le calcul d’empreinte nécessite un contexte sécurisé (HTTPS).", "error");
+    } finally {
       setVerifying(false);
-      onToast("Intégrité vérifiée", "La chaîne d’empreintes et les 12 847 documents sont intègres.", "success");
-    }, 1400);
+    }
   };
 
   return (
@@ -72,10 +89,10 @@ export default function AuditView({ entries, onToast }: AuditViewProps) {
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
-          { label: "Événements journalisés", value: fmtNumber(48_291 + entries.length - 8), detail: "100 % des actions", icon: Activity, tone: "indigo" },
-          { label: "Intégrité du journal", value: "Vérifiée", detail: "Chaîne de hachage valide", icon: ShieldCheck, tone: "emerald" },
-          { label: "Tentatives refusées", value: String(entries.filter((e) => e.result === "Refusé").length), detail: "Dernières 24 heures", icon: XCircle, tone: "rose" },
-          { label: "Rétention du journal", value: "10 ans", detail: "Horodatage de confiance", icon: LockKeyhole, tone: "violet" },
+          { label: "Événements journalisés", value: fmtNumber(demoData ? 48_291 + entries.length - 8 : entries.length), detail: "100 % des actions", icon: Activity, tone: "indigo" },
+          { label: "Intégrité du journal", value: verifiedAt ? "Vérifiée" : "À contrôler", detail: digest ? `SHA-256 ${digest.slice(0, 12)}…` : "Calcul local à la demande", icon: ShieldCheck, tone: "emerald" },
+          { label: "Tentatives refusées", value: String(entries.filter((e) => e.result === "Refusé").length), detail: "Dans le journal chargé", icon: XCircle, tone: "rose" },
+          { label: "Rétention du journal", value: "10 ans", detail: "Objectif de conservation", icon: LockKeyhole, tone: "violet" },
         ].map((stat) => (
           <div key={stat.label} className="card flex items-center gap-3 p-4">
             <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.tone === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", stat.tone === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300", stat.tone === "violet" && "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300")}><stat.icon size={19} /></span>
@@ -121,24 +138,29 @@ export default function AuditView({ entries, onToast }: AuditViewProps) {
               </table>
             </div>
           )}
-          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5 text-[10.5px] text-slate-400 dark:border-slate-800"><span>{filtered.length} événements affichés</span><span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Collecte en temps réel</span></div>
+          <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5 text-[10.5px] text-slate-400 dark:border-slate-800"><span>{filtered.length} événements affichés</span><span className="flex items-center gap-1.5"><span className={cn("h-1.5 w-1.5 rounded-full", demoData ? "bg-slate-400" : "animate-pulse bg-emerald-500")} /> {demoData ? "Journal local" : "Collecte en temps réel"}</span></div>
         </section>
 
         <div className="space-y-5">
           <section className="card p-5">
             <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300"><Fingerprint size={20} /></span><div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Preuve d’intégrité</h2><p className="text-[10.5px] text-slate-400">SHA-256 · Horodatage</p></div></div>
             <div className="mt-4 rounded-xl bg-slate-950 p-3.5 font-mono text-[9px] leading-relaxed text-emerald-400">
-              <p className="text-slate-500"># Dernier bloc vérifié</p>
-              <p>block: 0000000000000000001a4f</p>
-              <p>hash: 8f4c2a9d71e0b36c…</p>
-              <p>prev: 41a8c0d3e92b7761…</p>
-              <p>time: {new Date().toISOString()}</p>
-              <p className="mt-1 flex items-center gap-1 text-emerald-300"><CheckCircle2 size={10} /> signature valide</p>
+              <p className="text-slate-500"># Empreinte locale du journal affiché</p>
+              {digest ? (
+                <>
+                  <p className="break-all">sha256: {digest}</p>
+                  <p>events: {filtered.length}</p>
+                  <p>time: {verifiedAt?.toISOString()}</p>
+                  <p className="mt-1 flex items-center gap-1 text-emerald-300"><CheckCircle2 size={10} /> calculée sur ce poste</p>
+                </>
+              ) : (
+                <p className="text-slate-400">Aucune vérification lancée.</p>
+              )}
             </div>
             <div className="mt-4 space-y-2.5">
-              <div className="flex items-center gap-2 text-[10.5px]"><FileCheck2 size={13} className="text-emerald-500" /><span className="flex-1 text-slate-500 dark:text-slate-400">Documents vérifiés</span><strong className="text-slate-700 dark:text-slate-200">12 847</strong></div>
-              <div className="flex items-center gap-2 text-[10.5px]"><Server size={13} className="text-emerald-500" /><span className="flex-1 text-slate-500 dark:text-slate-400">Nœuds de réplication</span><strong className="text-slate-700 dark:text-slate-200">3 / 3</strong></div>
-              <div className="flex items-center gap-2 text-[10.5px]"><Clock3 size={13} className="text-emerald-500" /><span className="flex-1 text-slate-500 dark:text-slate-400">Dernière vérification</span><strong className="text-slate-700 dark:text-slate-200">Il y a 2 h</strong></div>
+              <div className="flex items-center gap-2 text-[10.5px]"><FileCheck2 size={13} className="text-emerald-500" /><span className="flex-1 text-slate-500 dark:text-slate-400">Documents vérifiés</span><strong className="text-slate-700 dark:text-slate-200">{demoData ? "12 847" : documentCount}</strong></div>
+              <div className="flex items-center gap-2 text-[10.5px]"><Server size={13} className="text-emerald-500" /><span className="flex-1 text-slate-500 dark:text-slate-400">Nœuds de réplication</span><strong className="text-slate-700 dark:text-slate-200">Non supervisé</strong></div>
+              <div className="flex items-center gap-2 text-[10.5px]"><Clock3 size={13} className="text-emerald-500" /><span className="flex-1 text-slate-500 dark:text-slate-400">Dernière vérification</span><strong className="text-slate-700 dark:text-slate-200">{verifiedAt ? "À l’instant" : "Jamais"}</strong></div>
             </div>
           </section>
 
@@ -146,14 +168,15 @@ export default function AuditView({ entries, onToast }: AuditViewProps) {
             <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Politique de conservation</h3>
             <p className="mt-2 text-[11px] leading-relaxed text-slate-400">Le journal d’audit est en écriture seule. Aucune suppression n’est possible, y compris pour l’administrateur système.</p>
             <div className="mt-4 space-y-2">
-              <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60"><span className="text-[10.5px] text-slate-500 dark:text-slate-400">Écriture seule</span><Badge tone="green">Activé</Badge></div>
-              <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60"><span className="text-[10.5px] text-slate-500 dark:text-slate-400">Horodatage de confiance</span><Badge tone="green">Activé</Badge></div>
+              <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60"><span className="text-[10.5px] text-slate-500 dark:text-slate-400">Écriture seule</span><Badge tone={demoData ? "slate" : "green"}>{demoData ? "Mode local" : "RLS active"}
+              </Badge></div>
+              <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60"><span className="text-[10.5px] text-slate-500 dark:text-slate-400">Horodatage de confiance</span><Badge tone="amber">Non connecté</Badge></div>
               <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60"><span className="text-[10.5px] text-slate-500 dark:text-slate-400">Accès administrateur au contenu</span><Badge tone="slate">Refusé</Badge></div>
             </div>
           </section>
 
-          <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/60 p-4 dark:border-emerald-500/20 dark:bg-emerald-500/[0.06]">
-            <div className="flex gap-2.5"><UserCheck size={17} className="shrink-0 text-emerald-600 dark:text-emerald-400" /><div><p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Dernière restauration testée</p><p className="mt-1 text-[10.5px] leading-relaxed text-emerald-700/75 dark:text-emerald-300/65">Sauvegarde restaurée avec succès. RPO : 24 h · RTO : 8 h. Prochain test semestriel planifié.</p></div></div>
+          <div className="rounded-2xl border border-amber-200/70 bg-amber-50/60 p-4 dark:border-amber-500/20 dark:bg-amber-500/[0.06]">
+            <div className="flex gap-2.5"><UserCheck size={17} className="shrink-0 text-amber-600 dark:text-amber-400" /><div><p className="text-xs font-semibold text-amber-900 dark:text-amber-200">Restauration externalisée</p><p className="mt-1 text-[10.5px] leading-relaxed text-amber-700/75 dark:text-amber-300/65">Aucun test de restauration externalisé n’a encore été vérifié.</p></div></div>
           </div>
         </div>
       </div>

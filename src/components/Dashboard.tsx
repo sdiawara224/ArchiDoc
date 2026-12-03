@@ -46,13 +46,14 @@ import {
   SectionHeading,
 } from "@/components/ui";
 import {
-  CURRENT_USER,
+  INITIAL_CONTRACTS,
+  INITIAL_DOCUMENTS,
   MONTHLY_ACTIVITY,
   cn,
-  dateOffset,
   deadlineLabel,
   deadlineTone,
-  fmtDate,
+  daysUntil,
+  nextContractMilestone,
   fmtDateLong,
   fmtDayMonth,
   fmtMoney,
@@ -76,13 +77,15 @@ interface DashboardProps {
   onNewContract: () => void;
   onDownloadDocument: (doc: ArchiveDocument) => void;
   onMarkAlert: (id: string) => void;
+  demoData: boolean;
+  userName: string;
 }
 
-const statusData = [
-  { name: "Actifs", value: 68, color: "#10b981" },
-  { name: "À renouveler", value: 12, color: "#f59e0b" },
-  { name: "En validation", value: 4, color: "#38bdf8" },
-  { name: "En signature", value: 2, color: "#8b5cf6" },
+const STATUS_CHART = [
+  { key: "Actif" as const, name: "Actifs", color: "#10b981", demo: 68 },
+  { key: "À renouveler" as const, name: "À renouveler", color: "#f59e0b", demo: 12 },
+  { key: "En validation" as const, name: "En validation", color: "#38bdf8", demo: 4 },
+  { key: "En attente de signature" as const, name: "En signature", color: "#8b5cf6", demo: 2 },
 ];
 
 const validations = [
@@ -102,33 +105,98 @@ export default function Dashboard({
   onNewDocument,
   onNewContract,
   onDownloadDocument,
+  demoData,
+  userName,
 }: DashboardProps) {
   const [range, setRange] = useState<"6m" | "12m">("12m");
   const [bannerVisible, setBannerVisible] = useState(true);
   const unreadAlerts = alerts.filter((a) => !a.treated);
   const criticalAlerts = unreadAlerts.filter((a) => a.priority === "Critique");
-  const chartData = range === "6m" ? MONTHLY_ACTIVITY.slice(-6) : MONTHLY_ACTIVITY;
+  const activityData = useMemo(() => MONTHLY_ACTIVITY.map((item, index) => {
+    const current = documents.filter((doc) => {
+      const date = parseDate(doc.date);
+      return date.getFullYear() === new Date().getFullYear() && date.getMonth() === index;
+    }).length;
+    const currentValidated = documents.filter((doc) => {
+      const date = parseDate(doc.date);
+      return date.getFullYear() === new Date().getFullYear() && date.getMonth() === index && doc.lifecycle !== "Actif";
+    }).length;
+    if (!demoData) return { month: item.month, ajoutes: current, archives: currentValidated };
+    const initial = INITIAL_DOCUMENTS.filter((doc) => parseDate(doc.date).getMonth() === index).length;
+    const initialValidated = INITIAL_DOCUMENTS.filter((doc) => parseDate(doc.date).getMonth() === index && doc.lifecycle !== "Actif").length;
+    return { month: item.month, ajoutes: Math.max(0, item.ajoutes + current - initial), archives: Math.max(0, item.archives + currentValidated - initialValidated) };
+  }), [documents, demoData]);
+  const chartData = range === "6m" ? activityData.slice(-6) : activityData;
+
+  const backendValidations = useMemo(() => contracts
+    .filter((contract) => ["En validation", "En attente de signature"].includes(contract.status))
+    .map((contract) => ({
+      id: contract.id,
+      title: contract.title,
+      ref: contract.reference,
+      requester: contract.manager,
+      initials: contract.manager.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(),
+      color: contract.status === "En validation" ? "from-sky-500 to-cyan-600" : "from-violet-500 to-fuchsia-600",
+      step: contract.status === "En validation" ? "Validation en cours" : "Signature en cours",
+      amount: contract.amount,
+      due: deadlineLabel(contract.noticeDeadline),
+      urgent: daysUntil(contract.noticeDeadline) <= 1,
+    })), [contracts]);
+  const pendingValidations = demoData ? validations : backendValidations;
+  const criticalTitles = criticalAlerts
+    .map((alert) => contracts.find((contract) => contract.id === alert.contractId)?.title)
+    .filter((title): title is string => Boolean(title))
+    .slice(0, 3);
 
   const upcoming = useMemo(() => {
     return contracts
       .filter((c) => !["Expiré", "Résilié", "Archivé", "Brouillon"].includes(c.status))
       .map((contract) => {
-        const type = parseDate(contract.noticeDeadline) <= parseDate(contract.endDate) ? "Préavis" : "Échéance";
-        const dueDate = type === "Préavis" ? contract.noticeDeadline : contract.endDate;
-        return { contract, type, dueDate };
+        const milestone = nextContractMilestone(contract);
+        return { contract, type: milestone.kind, dueDate: milestone.date, days: milestone.days };
       })
-      .sort((a, b) => parseDate(a.dueDate).getTime() - parseDate(b.dueDate).getTime())
+      .filter((milestone) => milestone.days >= 0)
+      .sort((a, b) => a.days - b.days)
       .slice(0, 5);
   }, [contracts]);
 
   const recentDocuments = documents.slice(0, 5);
   const totalCommitted = contracts.filter((c) => c.status === "Actif" || c.status === "À renouveler").reduce((sum, c) => sum + c.amount, 0);
+  const activeContracts = contracts.filter((c) => ["Actif", "À renouveler"].includes(c.status)).length;
+  const initialActiveContracts = INITIAL_CONTRACTS.filter((c) => ["Actif", "À renouveler"].includes(c.status)).length;
+  const deadlines30 = contracts.filter((c) => {
+    if (["Expiré", "Résilié", "Archivé", "Brouillon"].includes(c.status)) return false;
+    return [c.noticeDeadline, c.endDate].some((date) => {
+      const days = daysUntil(date);
+      return days >= 0 && days <= 30;
+    });
+  }).length;
+  const initialDeadlines30 = INITIAL_CONTRACTS.filter((c) => {
+    if (["Expiré", "Résilié", "Archivé", "Brouillon"].includes(c.status)) return false;
+    return [c.noticeDeadline, c.endDate].some((date) => {
+      const days = daysUntil(date);
+      return days >= 0 && days <= 30;
+    });
+  }).length;
+  const documentCount = demoData ? 12_847 + documents.length - INITIAL_DOCUMENTS.length : documents.length;
+  const activeCount = demoData ? 86 + activeContracts - initialActiveContracts : activeContracts;
+  const deadlineCount = demoData ? 7 + deadlines30 - initialDeadlines30 : deadlines30;
+  const statusData = useMemo(() => STATUS_CHART.map((status) => {
+    const current = contracts.filter((contract) => contract.status === status.key).length;
+    const initial = INITIAL_CONTRACTS.filter((contract) => contract.status === status.key).length;
+    return {
+      name: status.name,
+      color: status.color,
+      value: demoData ? status.demo + current - initial : current,
+    };
+  }), [contracts, demoData]);
+  const statusTotal = statusData.reduce((sum, status) => sum + status.value, 0);
 
   const kpis = [
-    { label: "Documents archivés", value: 12_847 + documents.length - 12, format: fmtNumber, trend: 0.124, spark: [42, 48, 45, 58, 62, 59, 71, 78, 74, 88, 94, 104], icon: Files, accent: "indigo" as const },
-    { label: "Contrats actifs", value: 86, format: fmtNumber, trend: 0.042, spark: [68, 70, 72, 71, 75, 78, 79, 82, 81, 84, 85, 86], icon: FileSignature, accent: "emerald" as const },
-    { label: "Engagements contractuels", value: totalCommitted, format: (n: number) => fmtMoney(n, "GNF", true), trend: 0.081, spark: [31, 34, 33, 38, 42, 41, 46, 48, 51, 53, 57, 61], icon: CircleDollarSign, accent: "amber" as const },
-    { label: "Échéances sous 30 jours", value: 7, format: fmtNumber, trend: -0.125, spark: [11, 10, 12, 9, 8, 10, 9, 8, 7, 9, 8, 7], icon: CalendarClock, accent: "sky" as const },
+    { label: "Documents archivés", value: documentCount, format: fmtNumber, trend: demoData ? 0.124 : null, spark: demoData ? [42, 48, 45, 58, 62, 59, 71, 78, 74, 88, 94, 104] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], icon: Files, accent: "indigo" as const },
+    { label: "Contrats actifs", value: activeCount, format: fmtNumber, trend: demoData ? 0.042 : null, spark: demoData ? [68, 70, 72, 71, 75, 78, 79, 82, 81, 84, 85, 86] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], icon: FileSignature, accent: "emerald" as const },
+    { label: "Engagements contractuels", value: totalCommitted, format: (n: number) => fmtMoney(n, "GNF", true), trend: demoData ? 0.081 : null, spark: demoData ? [31, 34, 33, 38, 42, 41, 46, 48, 51, 53, 57, 61] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], icon: CircleDollarSign, accent: "amber" as const },
+    { label: "Échéances sous 30 jours", value: deadlineCount, format: fmtNumber, trend: demoData ? -0.125 : null, spark: demoData ? [11, 10, 12, 9, 8, 10, 9, 8, 7, 9, 8, 7] : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], icon: CalendarClock, accent: "sky" as const },
   ];
 
   return (
@@ -138,15 +206,15 @@ export default function Dashboard({
           <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-slate-400">
             <span className="capitalize">{fmtDateLong(new Date())}</span>
             <span className="h-1 w-1 rounded-full bg-slate-300" />
-            <span className="text-emerald-600 dark:text-emerald-400">Tous les systèmes opérationnels</span>
+            <span className={demoData ? "text-indigo-600 dark:text-indigo-400" : "text-emerald-600 dark:text-emerald-400"}>{demoData ? "Démonstration locale" : "Données synchronisées"}</span>
           </div>
           <h1 className="font-display text-[1.65rem] font-bold tracking-tight text-slate-900 dark:text-white sm:text-[1.85rem]">
-            Bonjour, {CURRENT_USER.firstName} <span className="inline-block origin-bottom-right animate-wave">👋</span>
+            Bonjour, {userName} <span className="inline-block origin-bottom-right animate-wave">👋</span>
           </h1>
           <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">Voici ce qui demande votre attention aujourd’hui.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={onNewDocument}><UploadCloud size={16} /> Verser</Button>
+          <Button variant="secondary" onClick={() => onNewDocument()}><UploadCloud size={16} /> Verser</Button>
           <Button variant="primary" onClick={onNewContract}><Plus size={16} /> Nouveau contrat</Button>
         </div>
       </div>
@@ -176,9 +244,9 @@ export default function Dashboard({
             <AlertTriangle size={20} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-bold text-rose-900 dark:text-rose-200">{criticalAlerts.length} préavis critiques nécessitent une décision</p>
+            <p className="text-[13px] font-bold text-rose-900 dark:text-rose-200">{criticalAlerts.length} alerte{criticalAlerts.length > 1 ? "s" : ""} critique{criticalAlerts.length > 1 ? "s" : ""} nécessite{criticalAlerts.length > 1 ? "nt" : ""} une décision</p>
             <p className="mt-0.5 text-xs leading-relaxed text-rose-700/80 dark:text-rose-300/70">
-              Maintenance informatique, bail Kaloum et assurance multirisque — les dates limites sont dépassées.
+              {criticalTitles.length > 0 ? criticalTitles.join(" · ") : "Des échéances contractuelles demandent votre attention."}
             </p>
           </div>
           <Button variant="danger" size="sm" onClick={() => onNavigate("alerts")}>Traiter maintenant <ArrowRight size={14} /></Button>
@@ -216,7 +284,7 @@ export default function Dashboard({
           <div className="mt-4 flex items-center gap-4 text-[11px] text-slate-400">
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-indigo-500" /> Documents versés</span>
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Archives validées</span>
-            <span className="ml-auto hidden font-semibold text-emerald-600 sm:block dark:text-emerald-400">+18,2 % ce trimestre</span>
+            {demoData && <span className="ml-auto hidden font-semibold text-emerald-600 sm:block dark:text-emerald-400">+18,2 % ce trimestre</span>}
           </div>
           <div className="mt-2 h-[255px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -243,7 +311,7 @@ export default function Dashboard({
         </section>
 
         <section className="card flex flex-col p-5 sm:p-6" aria-label="Contrats par statut">
-          <SectionHeading icon={FileSignature} title="Portefeuille contrats" description="86 contrats actifs et en cours" />
+          <SectionHeading icon={FileSignature} title="Portefeuille contrats" description={`${fmtNumber(statusTotal)} contrats actifs et en cours`} />
           <div className="relative mt-2 h-[190px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -254,7 +322,7 @@ export default function Dashboard({
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white">86</span>
+              <span className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white">{statusTotal}</span>
               <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">contrats</span>
             </div>
           </div>
@@ -282,6 +350,9 @@ export default function Dashboard({
             </button>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {upcoming.length === 0 && (
+              <p className="px-6 py-10 text-center text-xs text-slate-400">Aucune échéance future. Les contrats arrivés à terme restent consultables dans le portefeuille.</p>
+            )}
             {upcoming.map(({ contract, type, dueDate }) => {
               const tone = deadlineTone(dueDate);
               return (
@@ -319,11 +390,12 @@ export default function Dashboard({
 
         <section className="card flex flex-col overflow-hidden" aria-label="Validations en attente">
           <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
-            <SectionHeading icon={FileClock} title="À valider" description="3 circuits attendent votre action" />
-            <Badge tone="amber" dot>3</Badge>
+            <SectionHeading icon={FileClock} title="À valider" description={`${pendingValidations.length} circuit${pendingValidations.length > 1 ? "s" : ""} attend${pendingValidations.length > 1 ? "ent" : ""} votre action`} />
+            <Badge tone="amber" dot>{pendingValidations.length}</Badge>
           </div>
           <div className="flex-1 divide-y divide-slate-100 dark:divide-slate-800">
-            {validations.map((item) => (
+            {pendingValidations.length === 0 && <p className="px-6 py-10 text-center text-xs text-slate-400">Aucun circuit de validation en cours.</p>}
+            {pendingValidations.map((item) => (
               <div key={item.id} className="px-5 py-3.5 sm:px-6">
                 <div className="flex items-start gap-3">
                   <Avatar initials={item.initials} color={item.color} size="sm" />
@@ -401,22 +473,23 @@ export default function Dashboard({
               </span>
               <div>
                 <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Conformité & intégrité</h3>
-                <p className="mt-0.5 text-[11px] text-slate-400">Dernier contrôle il y a 2 heures</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">Indicateurs techniques à superviser</p>
               </div>
-              <Badge tone="green" className="ml-auto">Conforme</Badge>
+              <Badge tone={demoData ? "slate" : "amber"} className="ml-auto">{demoData ? "Démonstration" : "À superviser"}
+              </Badge>
             </div>
             <div className="mt-5 space-y-3">
               {[
-                { icon: Fingerprint, label: "Documents horodatés", value: "100 %", ok: true },
-                { icon: FileCheck2, label: "Empreintes vérifiées", value: "12 847", ok: true },
-                { icon: BadgeCheck, label: "Journal d’audit", value: "Intègre", ok: true },
-                { icon: ShieldCheck, label: "Dernière restauration test", value: fmtDate(dateOffset(-38)), ok: true },
+                { icon: Fingerprint, label: "Empreintes SHA-256", value: "À l’import", ok: true },
+                { icon: FileCheck2, label: "Documents indexés", value: fmtNumber(documentCount), ok: true },
+                { icon: BadgeCheck, label: "Journal d’audit", value: "Activé", ok: true },
+                { icon: ShieldCheck, label: "Restauration externalisée", value: "Non testée", ok: false },
               ].map((item) => (
                 <div key={item.label} className="flex items-center gap-2.5">
-                  <item.icon size={14} className="shrink-0 text-emerald-500" />
+                  <item.icon size={14} className={cn("shrink-0", item.ok ? "text-emerald-500" : "text-amber-500")} />
                   <span className="flex-1 text-[11.5px] text-slate-500 dark:text-slate-400">{item.label}</span>
                   <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{item.value}</span>
-                  <CheckCircle2 size={13} className="text-emerald-500" />
+                  {item.ok ? <CheckCircle2 size={13} className="text-emerald-500" /> : <AlertTriangle size={13} className="text-amber-500" />}
                 </div>
               ))}
             </div>
@@ -430,10 +503,10 @@ export default function Dashboard({
             <div className="absolute -bottom-10 -left-8 h-28 w-28 rounded-full bg-white/[0.06]" />
             <div className="relative">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-semibold backdrop-blur-sm"><Sparkles size={12} /> Assistant d’archivage</span>
-              <h3 className="mt-3 font-display text-[15px] font-semibold">3 suggestions de classement</h3>
-              <p className="mt-1 text-[11px] leading-relaxed text-indigo-100">L’IA a analysé les derniers documents. Une validation humaine est requise avant classement.</p>
-              <button type="button" onClick={() => onNavigate("documents")} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-[11px] font-bold text-indigo-700 shadow-lg transition-transform hover:scale-[1.02]">
-                Examiner les suggestions <ArrowRight size={13} />
+              <h3 className="mt-3 font-display text-[15px] font-semibold">Classement assisté</h3>
+              <p className="mt-1 text-[11px] leading-relaxed text-indigo-100">Le moteur d’analyse IA n’est pas connecté. Le plan de classement et les règles de conservation restent disponibles.</p>
+              <button type="button" onClick={() => onNavigate("classification")} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-[11px] font-bold text-indigo-700 shadow-lg transition-transform hover:scale-[1.02]">
+                Ouvrir le plan de classement <ArrowRight size={13} />
               </button>
             </div>
           </section>
@@ -442,7 +515,10 @@ export default function Dashboard({
 
       <footer className="flex flex-col items-center justify-between gap-2 pb-2 pt-3 text-[10.5px] text-slate-400 sm:flex-row">
         <span>ArchiDoc v2.4 · Archivage électronique à valeur probante</span>
-        <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Sauvegarde quotidienne réussie à 02:00 · Prochain test de restauration : 15 juin</span>
+        <span className="flex items-center gap-1.5">
+          <span className={cn("h-1.5 w-1.5 rounded-full", demoData ? "bg-slate-400" : "bg-amber-500")} />
+          {demoData ? "Démonstration locale · aucune sauvegarde serveur" : "Sauvegarde externalisée à superviser · restauration non testée"}
+        </span>
       </footer>
     </div>
   );

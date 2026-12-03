@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   KeyRound,
+  Loader2,
   LockKeyhole,
   Mail,
   MoreHorizontal,
@@ -16,13 +17,17 @@ import { Avatar, Badge, Button, Field, Input, Modal, PageHeader, Select } from "
 import {
   DEPARTMENTS,
   INITIAL_USERS,
+  ROLE_LABELS,
   ROLE_PERMISSIONS,
   cn,
   type AppUser,
   type Department,
 } from "@/lib/archidoc";
+import { fetchProfiles, updateProfileAccess, type Profile } from "@/lib/backend";
 
 interface UsersViewProps {
+  backendActive: boolean;
+  canManageUsers: boolean;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
@@ -36,19 +41,67 @@ const roleLabels = [
   { key: "auditeur", label: "Auditeur" },
 ] as const;
 
-export default function UsersView({ onToast }: UsersViewProps) {
+const roleOptions = [
+  { key: "admin", label: "Administrateur système" },
+  { key: "archiviste", label: "Archiviste" },
+  { key: "juriste", label: "Juriste / gestionnaire" },
+  { key: "responsable", label: "Responsable de service" },
+  { key: "collaborateur", label: "Collaborateur" },
+  { key: "direction", label: "Direction générale" },
+  { key: "auditeur", label: "Auditeur / invité" },
+] as const;
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Une erreur inattendue est survenue.";
+}
+
+function profileToUser(profile: Profile): AppUser {
+  return {
+    id: profile.id,
+    name: profile.fullName,
+    email: profile.email,
+    role: ROLE_LABELS[profile.role] ?? profile.role,
+    department: profile.department,
+    status: profile.status === "Désactivé" || profile.status === "Invité" ? profile.status : "Actif",
+    lastSeen: "Non remontée",
+    twoFactor: profile.twoFactor,
+    initials: profile.initials,
+    color: profile.color,
+  };
+}
+
+export default function UsersView({ backendActive, canManageUsers, onToast }: UsersViewProps) {
   const [users, setUsers] = useState<AppUser[]>(INITIAL_USERS);
   const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("Collaborateur");
   const [department, setDepartment] = useState<Department>("Juridique");
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AppUser | null>(null);
+  const [editRole, setEditRole] = useState("collaborateur");
+  const [editDepartment, setEditDepartment] = useState<Department | "">("");
+  const [savingAccess, setSavingAccess] = useState(false);
+
+  useEffect(() => {
+    if (!backendActive) {
+      setUsers(INITIAL_USERS);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    fetchProfiles()
+      .then((profiles) => { if (active) setUsers(profiles.map(profileToUser)); })
+      .catch((error) => { if (active) onToast("Annuaire indisponible", errorMessage(error), "error"); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [backendActive, onToast]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("fr");
-    return users.filter((u) => !q || [u.name, u.email, u.role, u.department].join(" ").toLocaleLowerCase("fr").includes(q));
+    return users.filter((u) => !q || [u.name, u.email, u.role, u.department ?? ""].join(" ").toLocaleLowerCase("fr").includes(q));
   }, [users, query]);
 
   const invite = () => {
@@ -62,14 +115,52 @@ export default function UsersView({ onToast }: UsersViewProps) {
     setInviteOpen(false);
     setName("");
     setEmail("");
-    onToast("Invitation envoyée", `${user.name} recevra un lien d’activation sécurisé valable 48 heures.`, "success");
+    onToast("Invitation simulée", `${user.name} a été ajouté à l’annuaire de démonstration. Aucun e-mail n’a été envoyé.`, "info");
   };
 
-  const toggleStatus = (user: AppUser) => {
+  const toggleStatus = async (user: AppUser) => {
     const nextStatus = user.status === "Désactivé" ? "Actif" : "Désactivé";
+    if (backendActive) {
+      if (!canManageUsers) {
+        onToast("Action réservée", "Seul un administrateur peut modifier le statut d’un compte.", "error");
+        return;
+      }
+      try {
+        await updateProfileAccess(user.id, { status: nextStatus });
+      } catch (error) {
+        onToast("Mise à jour impossible", errorMessage(error), "error");
+        return;
+      }
+    }
     setUsers((prev) => prev.map((u) => u.id === user.id ? { ...u, status: nextStatus } : u));
     setMenuId(null);
-    onToast(nextStatus === "Désactivé" ? "Accès désactivé" : "Accès réactivé", nextStatus === "Désactivé" ? `Les sessions actives de ${user.name} ont été révoquées.` : `${user.name} peut de nouveau se connecter.`, nextStatus === "Désactivé" ? "warning" : "success");
+    onToast(nextStatus === "Désactivé" ? "Accès désactivé" : "Accès réactivé", nextStatus === "Désactivé" ? `Le compte de ${user.name} est désactivé.` : `${user.name} peut de nouveau se connecter.`, nextStatus === "Désactivé" ? "warning" : "success");
+  };
+
+  const openAccess = (user: AppUser) => {
+    setMenuId(null);
+    setEditing(user);
+    setEditRole(roleOptions.find((option) => option.label === user.role)?.key ?? "collaborateur");
+    setEditDepartment(user.department ?? "");
+  };
+
+  const saveAccess = async () => {
+    if (!editing) return;
+    setSavingAccess(true);
+    try {
+      if (backendActive) {
+        if (!canManageUsers) throw new Error("Seul un administrateur peut modifier les habilitations.");
+        await updateProfileAccess(editing.id, { role: editRole, department: editDepartment || null });
+      }
+      const roleLabel = roleOptions.find((option) => option.key === editRole)?.label ?? editing.role;
+      setUsers((prev) => prev.map((user) => user.id === editing.id ? { ...user, role: roleLabel, department: editDepartment || null } : user));
+      setEditing(null);
+      onToast("Habilitations mises à jour", `Le rôle et le service de ${editing.name} ont été enregistrés.`, "success");
+    } catch (error) {
+      onToast("Mise à jour impossible", errorMessage(error), "error");
+    } finally {
+      setSavingAccess(false);
+    }
   };
 
   return (
@@ -78,15 +169,15 @@ export default function UsersView({ onToast }: UsersViewProps) {
         eyebrow="Administration"
         title="Utilisateurs & rôles"
         description="Appliquez le moindre privilège par rôle, service, dossier, type de document et niveau de confidentialité."
-        actions={<Button variant="primary" onClick={() => setInviteOpen(true)}><UserPlus size={16} /> Inviter un utilisateur</Button>}
+        actions={<Button variant="primary" onClick={() => setInviteOpen(true)}><UserPlus size={16} /> {backendActive ? "Créer un accès" : "Inviter un utilisateur"}</Button>}
       />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
           { label: "Utilisateurs actifs", value: users.filter((u) => u.status === "Actif").length, icon: Users, tone: "indigo", detail: "7 rôles configurés" },
-          { label: "Double authentification", value: `${Math.round(users.filter((u) => u.twoFactor).length / users.length * 100)} %`, icon: ShieldCheck, tone: "emerald", detail: "Objectif : 100 %" },
+          { label: "Double authentification", value: `${users.length ? Math.round(users.filter((u) => u.twoFactor).length / users.length * 100) : 0} %`, icon: ShieldCheck, tone: "emerald", detail: "Objectif : 100 %" },
           { label: "Invités externes", value: users.filter((u) => u.status === "Invité").length, icon: UserCheck, tone: "amber", detail: "Accès temporaires" },
-          { label: "Comptes désactivés", value: users.filter((u) => u.status === "Désactivé").length, icon: LockKeyhole, tone: "slate", detail: "Sessions révoquées" },
+          { label: "Comptes désactivés", value: users.filter((u) => u.status === "Désactivé").length, icon: LockKeyhole, tone: "slate", detail: "Accès révoqués" },
         ].map((stat) => (
           <div key={stat.label} className="card flex items-center gap-3 p-4">
             <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.tone === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", stat.tone === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", stat.tone === "slate" && "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300")}><stat.icon size={19} /></span>
@@ -98,17 +189,19 @@ export default function UsersView({ onToast }: UsersViewProps) {
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:p-5">
           <div className="relative min-w-0 flex-1"><Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nom, e-mail, rôle ou service…" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3 text-xs outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" /></div>
-          <Badge tone="green" dot>Annuaire synchronisé</Badge>
+          {backendActive ? <Badge tone="green" dot>Annuaire Supabase</Badge> : <Badge tone="slate" dot>Annuaire de démonstration</Badge>}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] border-collapse text-left">
             <thead><tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:border-slate-800 dark:bg-slate-800/30"><th className="px-5 py-3 sm:px-6">Utilisateur</th><th className="px-3 py-3">Rôle</th><th className="px-3 py-3">Service</th><th className="px-3 py-3">Dernière activité</th><th className="px-3 py-3">2FA</th><th className="px-3 py-3">Statut</th><th className="px-5 py-3 text-right sm:px-6">Action</th></tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtered.map((user) => (
+              {loading && <tr><td colSpan={7} className="px-5 py-10 text-center text-xs text-slate-400"><Loader2 size={16} className="mx-auto mb-2 animate-spin" />Chargement de l’annuaire…</td></tr>}
+              {!loading && filtered.length === 0 && <tr><td colSpan={7} className="px-5 py-10 text-center text-xs text-slate-400">Aucun utilisateur ne correspond à cette recherche.</td></tr>}
+              {!loading && filtered.map((user) => (
                 <tr key={user.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                   <td className="px-5 py-3.5 sm:px-6"><div className="flex items-center gap-3"><Avatar initials={user.initials} color={user.color} size="md" /><div className="min-w-0"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{user.name}</p><p className="mt-0.5 truncate text-[10px] text-slate-400">{user.email}</p></div></div></td>
                   <td className="px-3 py-3.5"><span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{user.role}</span></td>
-                  <td className="max-w-[160px] px-3 py-3.5"><span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">{user.department}</span></td>
+                  <td className="max-w-[160px] px-3 py-3.5"><span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">{user.department ?? "Non affecté"}</span></td>
                   <td className="px-3 py-3.5 text-[11px] text-slate-400">{user.lastSeen}</td>
                   <td className="px-3 py-3.5">{user.twoFactor ? <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"><ShieldCheck size={13} /> Activée</span> : <span className="text-[10px] font-medium text-amber-500">À configurer</span>}</td>
                   <td className="px-3 py-3.5"><Badge tone={user.status === "Actif" ? "green" : user.status === "Invité" ? "amber" : "slate"} dot>{user.status}</Badge></td>
@@ -117,10 +210,10 @@ export default function UsersView({ onToast }: UsersViewProps) {
                       <button type="button" onClick={() => setMenuId(menuId === user.id ? null : user.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" aria-label={`Actions pour ${user.name}`}><MoreHorizontal size={16} /></button>
                       {menuId === user.id && (
                         <div className="absolute right-0 top-9 z-20 w-56 animate-dropdown-in rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl dark:border-slate-700 dark:bg-[#172033]">
-                          <button type="button" onClick={() => { setMenuId(null); onToast("Habilitations", `Les droits de ${user.name} sont hérités de son rôle et de son service.`, "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><KeyRound size={14} /> Modifier les habilitations</button>
-                          <button type="button" onClick={() => { setMenuId(null); onToast("Session révoquée", `Toutes les sessions de ${user.name} ont été fermées.`, "success"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><LockKeyhole size={14} /> Révoquer les sessions</button>
+                          <button type="button" onClick={() => openAccess(user)} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><KeyRound size={14} /> Modifier les habilitations</button>
+                          <button type="button" onClick={() => { setMenuId(null); onToast("Révocation des sessions", backendActive ? "La révocation des sessions d’un autre utilisateur s’effectue depuis Supabase Auth." : "Aucune session distante n’existe pour cet utilisateur simulé.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><LockKeyhole size={14} /> Révoquer les sessions</button>
                           <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
-                          <button type="button" onClick={() => toggleStatus(user)} className={cn("flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs", user.status === "Désactivé" ? "text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10" : "text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10")}>{user.status === "Désactivé" ? <UserCheck size={14} /> : <X size={14} />}{user.status === "Désactivé" ? "Réactiver l’accès" : "Désactiver immédiatement"}</button>
+                          <button type="button" onClick={() => toggleStatus(user)} disabled={backendActive && !canManageUsers} className={cn("flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-40", user.status === "Désactivé" ? "text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/10" : "text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10")}>{user.status === "Désactivé" ? <UserCheck size={14} /> : <X size={14} />}{user.status === "Désactivé" ? "Réactiver l’accès" : "Désactiver immédiatement"}</button>
                         </div>
                       )}
                     </div>
@@ -159,19 +252,43 @@ export default function UsersView({ onToast }: UsersViewProps) {
       <Modal
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
-        title="Inviter un utilisateur"
-        description="Un lien d’activation sécurisé et une authentification à deux facteurs seront requis."
+        title={backendActive ? "Créer un accès" : "Inviter un utilisateur"}
+        description={backendActive ? "Les comptes sont créés dans Supabase Auth, puis administrés ici." : "Un lien d’activation sécurisé et une authentification à deux facteurs seront requis."}
         size="md"
-        footer={<><Button variant="secondary" onClick={() => setInviteOpen(false)}>Annuler</Button><Button variant="primary" onClick={invite}><Mail size={15} /> Envoyer l’invitation</Button></>}
+        footer={backendActive
+          ? <Button variant="primary" onClick={() => setInviteOpen(false)}>J’ai compris</Button>
+          : <><Button variant="secondary" onClick={() => setInviteOpen(false)}>Annuler</Button><Button variant="primary" onClick={invite}><Mail size={15} /> Simuler l’invitation</Button></>}
+      >
+        {backendActive ? (
+          <div className="space-y-4 p-5 sm:p-6">
+            <div className="flex items-start gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-500/20 dark:bg-indigo-500/[0.06]"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-indigo-600 dark:text-indigo-300" /><div><p className="text-xs font-semibold text-indigo-950 dark:text-indigo-100">Création sécurisée hors navigateur</p><p className="mt-1 text-[11px] leading-relaxed text-indigo-700/80 dark:text-indigo-300/70">Dans Supabase Auth, créez l’utilisateur avec son e-mail professionnel. Son profil apparaîtra automatiquement dans cet annuaire, avec le rôle Collaborateur par défaut. Vous pourrez ensuite lui attribuer un rôle et un service depuis le menu d’actions.</p></div></div>
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Les inscriptions publiques sont désactivées. Aucun mot de passe n’est stocké dans ArchiDoc.</p>
+          </div>
+        ) : (
+          <div className="space-y-4 p-5 sm:p-6">
+            <Field label="Nom complet" required><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. : Aissatou Diallo" autoFocus /></Field>
+            <Field label="Adresse e-mail professionnelle" required><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom.nom@entreprise.gn" /></Field>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Rôle"><Select value={role} onChange={(e) => setRole(e.target.value)}>{roleOptions.map((r) => <option key={r.key}>{r.label}</option>)}</Select></Field>
+              <Field label="Service"><Select value={department} onChange={(e) => setDepartment(e.target.value as Department)}>{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</Select></Field>
+            </div>
+            <div className="flex items-start gap-2.5 rounded-xl bg-indigo-50/70 p-3.5 text-[11px] leading-relaxed text-indigo-700 dark:bg-indigo-500/[0.07] dark:text-indigo-300"><ShieldCheck size={16} className="mt-0.5 shrink-0" /><p>Mode démonstration : aucune invitation réelle n’est envoyée. Les droits seront limités au service <strong>{department}</strong>.</p></div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        title="Modifier les habilitations"
+        description={editing ? `${editing.name} · ${editing.email}` : undefined}
+        size="md"
+        footer={<><Button variant="secondary" onClick={() => setEditing(null)} disabled={savingAccess}>Annuler</Button><Button variant="primary" onClick={saveAccess} disabled={savingAccess || (backendActive && !canManageUsers)}>{savingAccess ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />} Enregistrer</Button></>}
       >
         <div className="space-y-4 p-5 sm:p-6">
-          <Field label="Nom complet" required><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. : Aissatou Diallo" autoFocus /></Field>
-          <Field label="Adresse e-mail professionnelle" required><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom.nom@entreprise.gn" /></Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Rôle"><Select value={role} onChange={(e) => setRole(e.target.value)}>{["Administrateur système", "Archiviste", "Juriste / gestionnaire", "Responsable de service", "Collaborateur", "Direction", "Auditeur / invité"].map((r) => <option key={r}>{r}</option>)}</Select></Field>
-            <Field label="Service"><Select value={department} onChange={(e) => setDepartment(e.target.value as Department)}>{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</Select></Field>
-          </div>
-          <div className="flex items-start gap-2.5 rounded-xl bg-indigo-50/70 p-3.5 text-[11px] leading-relaxed text-indigo-700 dark:bg-indigo-500/[0.07] dark:text-indigo-300"><ShieldCheck size={16} className="mt-0.5 shrink-0" /><p>L’invitation expire après 48 heures. Les droits seront limités au service <strong>{department}</strong> et aux documents non secrets par défaut.</p></div>
+          <Field label="Rôle"><Select value={editRole} onChange={(e) => setEditRole(e.target.value)}>{roleOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}</Select></Field>
+          <Field label="Service"><Select value={editDepartment} onChange={(e) => setEditDepartment(e.target.value as Department | "")}><option value="">Non affecté</option>{DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}</Select></Field>
+          {backendActive && !canManageUsers && <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">Seul un administrateur peut enregistrer ces modifications.</p>}
         </div>
       </Modal>
     </div>

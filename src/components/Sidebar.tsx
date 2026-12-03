@@ -32,6 +32,10 @@ interface SidebarProps {
   view: View;
   onNavigate: (view: View) => void;
   alertCount: number;
+  organizationName: string;
+  city: string;
+  logo: string;
+  backendActive: boolean;
 }
 
 const PILOTAGE: NavItem[] = [
@@ -53,7 +57,8 @@ const ADMINISTRATION: NavItem[] = [
   { id: "users", label: "Utilisateurs & rôles", icon: Users },
 ];
 
-export default function Sidebar({ open, onClose, view, onNavigate, alertCount }: SidebarProps) {
+export default function Sidebar({ open, onClose, view, onNavigate, alertCount, organizationName, city, logo, backendActive }: SidebarProps) {
+  const initials = organizationName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "EN";
   const navigate = (next: View) => {
     onNavigate(next);
     onClose();
@@ -126,14 +131,21 @@ export default function Sidebar({ open, onClose, view, onNavigate, alertCount }:
         </div>
 
         <div className="mx-4 mb-4 flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-[11px] font-black text-white">
-            EN
-          </span>
+          {logo ? (
+            <img src={logo} alt="" className="h-8 w-8 rounded-lg bg-white object-contain p-0.5" />
+          ) : (
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-[11px] font-black text-white">
+              {initials}
+            </span>
+          )}
           <span className="min-w-0">
-            <span className="block truncate text-xs font-semibold text-slate-200">Entreprise · Conakry</span>
-            <span className="block text-[10px] text-slate-500">Espace de production</span>
+            <span className="block truncate text-xs font-semibold text-slate-200">{organizationName} · {city}</span>
+            <span className="block text-[10px] text-slate-500">{backendActive ? "Espace connecté" : "Démonstration locale"}</span>
           </span>
-          <span className="ml-auto h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.1)]" title="Synchronisé" />
+          <span
+            className={cn("ml-auto h-2 w-2 rounded-full", backendActive ? "bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.1)]" : "bg-slate-500")}
+            title={backendActive ? "Synchronisé" : "Données locales"}
+          />
         </div>
 
         <nav className="flex-1 overflow-y-auto px-4 pb-4">
@@ -153,18 +165,14 @@ export default function Sidebar({ open, onClose, view, onNavigate, alertCount }:
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-300">
                 <HardDrive size={15} />
               </span>
-              <div>
-                <p className="text-[11px] font-semibold text-slate-300">Stockage sécurisé</p>
-                <p className="text-[10px] text-slate-500">2,4 To sur 3,5 To</p>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-300">{backendActive ? "Stockage privé" : "Stockage navigateur"}</p>
+                <p className="truncate text-[10px] text-slate-500">{backendActive ? "Capacité non supervisée" : "Données de démonstration"}</p>
               </div>
-              <span className="ml-auto text-[10px] font-bold tabular-nums text-indigo-300">68 %</span>
-            </div>
-            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
-              <div className="h-full w-[68%] rounded-full bg-gradient-to-r from-indigo-400 to-violet-400" />
             </div>
             <div className="mt-3 flex items-center gap-1.5 border-t border-white/[0.06] pt-2.5 text-[9.5px] text-slate-500">
-              <LockKeyhole size={11} className="text-emerald-400" />
-              <span>Chiffré · ISO 14641</span>
+              <LockKeyhole size={11} className={backendActive ? "text-emerald-400" : "text-slate-500"} />
+              <span>{backendActive ? "Bucket privé · accès RLS" : "Aucune sauvegarde serveur"}</span>
             </div>
           </div>
           <button

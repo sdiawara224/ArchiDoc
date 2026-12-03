@@ -40,13 +40,16 @@ type CalendarEvent = {
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
+import { loadAlertRules, type AlertRules } from "@/lib/alert-rules";
+
 export default function CalendarView({ contracts, onOpenContract, onNewContract, onToast }: CalendarViewProps) {
   const [cursor, setCursor] = useState(() => new Date(TODAY.getFullYear(), TODAY.getMonth(), 1, 12));
   const [selectedDate, setSelectedDate] = useState(toISODate(TODAY));
   const [showNotice, setShowNotice] = useState(true);
   const [showEnd, setShowEnd] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [channels, setChannels] = useState({ app: true, email: true, sms: false });
+  const [rules, setRules] = useState<AlertRules>(loadAlertRules);
+  const channels = rules.channels;
 
   const allEvents = useMemo<CalendarEvent[]>(() => {
     return contracts.flatMap((contract) => [
@@ -278,23 +281,42 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Délais par défaut</p>
               <p className="mt-1 text-[10.5px] leading-relaxed text-slate-400">Appliqués à la date limite de préavis et à la date de fin.</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {[90, 60, 30, 7].map((days) => <Badge key={days} tone="indigo" className="px-3 py-1.5">J-{days} <Check size={11} /></Badge>)}
-                <button type="button" onClick={() => onToast("Délai personnalisé", "Le délai a été ajouté à la configuration.", "success")} className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-600"><Plus size={13} /></button>
+                {rules.delays.map((days) => <Badge key={days} tone="indigo" className="px-3 py-1.5">J-{days} <Check size={11} /></Badge>)}
+                <button type="button" onClick={() => {
+                  const answer = window.prompt("Délai du rappel avant échéance (en jours)", "15");
+                  if (answer === null) return;
+                  const days = Number(answer);
+                  if (!Number.isInteger(days) || days < 1 || days > 365) {
+                    onToast("Délai invalide", "Saisissez un nombre entier de jours entre 1 et 365.", "error");
+                  } else if (rules.delays.includes(days)) {
+                    onToast("Délai déjà présent", `Le rappel J-${days} est déjà configuré.`, "info");
+                  } else {
+                    setRules((prev) => ({ ...prev, delays: [...prev.delays, days].sort((a, b) => b - a) }));
+                    onToast("Délai ajouté", `Le rappel J-${days} sera enregistré avec les règles.`, "success");
+                  }
+                }} className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-600" aria-label="Ajouter un délai de rappel"><Plus size={13} /></button>
               </div>
             </div>
             <div>
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Canaux de notification</p>
               <div className="mt-1 divide-y divide-slate-100 dark:divide-slate-800">
-                <Toggle checked={channels.app} onChange={(v) => setChannels({ ...channels, app: v })} label="Dans l’application" />
-                <Toggle checked={channels.email} onChange={(v) => setChannels({ ...channels, email: v })} label="Par e-mail" />
-                <Toggle checked={channels.sms} onChange={(v) => setChannels({ ...channels, sms: v })} label="SMS / WhatsApp" description="Option selon l’opérateur" />
+                <Toggle checked={channels.app} onChange={(v) => setRules((prev) => ({ ...prev, channels: { ...prev.channels, app: v } }))} label="Dans l’application" />
+                <Toggle checked={channels.email} onChange={(v) => setRules((prev) => ({ ...prev, channels: { ...prev.channels, email: v } }))} label="Par e-mail" />
+                <Toggle checked={channels.sms} onChange={(v) => setRules((prev) => ({ ...prev, channels: { ...prev.channels, sms: v } }))} label="SMS / WhatsApp" description="Option selon l’opérateur" />
               </div>
             </div>
             <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
               <div className="flex items-center gap-2"><Clock3 size={16} className="text-amber-500" /><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Escalade automatique</p></div>
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Si une alerte n’est pas traitée sous <strong>5 jours</strong>, elle est transmise au responsable de service puis à la direction.</p>
               <div className="mt-3 flex items-center gap-2 text-[10px] text-slate-400"><Mail size={13} /> E-mail + notification <MessageSquare size={13} className="ml-1" /> SMS</div>
-              <Button size="sm" variant="primary" className="mt-4 w-full" onClick={() => onToast("Configuration enregistrée", "Les règles d’alerte ont été mises à jour.", "success")}>Enregistrer les règles</Button>
+              <Button size="sm" variant="primary" className="mt-4 w-full" onClick={() => {
+                try {
+                  localStorage.setItem("archidoc-alert-rules", JSON.stringify(rules));
+                  onToast("Configuration enregistrée", "Les règles d’alerte ont été conservées dans ce navigateur.", "success");
+                } catch {
+                  onToast("Enregistrement impossible", "Le stockage local n’est pas disponible.", "error");
+                }
+              }}>Enregistrer les règles</Button>
             </div>
           </div>
         )}

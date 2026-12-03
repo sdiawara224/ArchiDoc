@@ -45,11 +45,10 @@ interface HeaderProps {
   onNewContract: () => void;
   alerts: AlertItem[];
   contracts: Contract[];
-  onMarkAlert: (id: string) => void;
   onMarkAllAlerts: () => void;
   onOpenContract: (contract: Contract) => void;
   onNavigate: (view: View) => void;
-  onToast: (title: string, description?: string) => void;
+  onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
   user?: { name: string; email: string; role: string; initials: string };
   onSignOut?: () => void;
   backendActive?: boolean;
@@ -65,7 +64,6 @@ export default function Header({
   onNewContract,
   alerts,
   contracts,
-  onMarkAlert,
   onMarkAllAlerts,
   onOpenContract,
   onNavigate,
@@ -106,7 +104,6 @@ export default function Header({
   }, []);
 
   const openAlert = (alert: AlertItem) => {
-    onMarkAlert(alert.id);
     const contract = contracts.find((c) => c.id === alert.contractId);
     setNotificationsOpen(false);
     if (contract) onOpenContract(contract);
@@ -202,7 +199,7 @@ export default function Header({
                   )}
                 </div>
                 <div className="max-h-[390px] overflow-y-auto">
-                  {alerts.slice(0, 6).map((alert) => {
+                  {[...alerts].sort((a, b) => Number(a.treated) - Number(b.treated)).slice(0, 6).map((alert) => {
                     const contract = contracts.find((c) => c.id === alert.contractId);
                     return (
                       <button
@@ -315,11 +312,11 @@ export default function Header({
                   </div>
                 </div>
                 <div className="p-1.5">
-                  <button type="button" onClick={() => { setUserOpen(false); onToast("Profil utilisateur", "Connecté avec l’authentification à deux facteurs."); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><UserRound size={15} /> Mon profil</button>
+                  <button type="button" onClick={() => { setUserOpen(false); onToast("Profil utilisateur", backendActive ? "Votre rôle et votre service sont gérés par un administrateur." : "Profil de démonstration locale, sans authentification distante.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><UserRound size={15} /> Mon profil</button>
                   <button type="button" onClick={() => { setUserOpen(false); onNavigate("settings"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><Settings size={15} /> Préférences</button>
-                  <button type="button" onClick={() => { setUserOpen(false); onToast("Centre d’aide", "Le guide utilisateur et la documentation API sont disponibles."); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><CircleHelp size={15} /> Aide & documentation</button>
+                  <button type="button" onClick={() => { setUserOpen(false); onToast("Centre d’aide", "Le guide utilisateur doit être fourni avec votre déploiement. L’API publique n’est pas encore déployée.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><CircleHelp size={15} /> Aide & documentation</button>
                   <div className="my-1 border-t border-slate-100 dark:border-slate-700/60" />
-                  <button type="button" onClick={() => { setUserOpen(false); if (onSignOut) onSignOut(); else onToast("Session sécurisée", "La déconnexion sera effective à la fermeture de votre session SSO."); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"><LogOut size={15} /> Se déconnecter</button>
+                  <button type="button" onClick={() => { setUserOpen(false); if (onSignOut) onSignOut(); else onToast("Démonstration locale", "Aucune session distante n’est ouverte dans ce mode.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"><LogOut size={15} /> Se déconnecter</button>
                 </div>
                 <div className="flex items-center gap-1.5 border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-[10px] text-slate-400 dark:border-slate-700/60 dark:bg-slate-900/30">
                   <ShieldCheck size={12} className="text-emerald-500" /> {backendActive ? "Session Supabase · accès RLS actif" : "Démonstration locale · données navigateur"}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { ArrowRight, Clock3, FileSignature, Search, Sparkles, X } from "lucide-react";
 import { Modal, Badge, DocumentIcon, ContractStatusBadge } from "@/components/ui";
 import {
@@ -17,16 +17,29 @@ interface SearchPaletteProps {
   onOpenContract: (contract: Contract) => void;
 }
 
-const suggestions = ["Contrats arrivant à échéance", "Factures du mois", "Documents confidentiels", "Avenants signés"];
+const suggestions = [
+  { label: "Contrats arrivant à échéance", query: "contrat" },
+  { label: "Factures du mois", query: "facture" },
+  { label: "Documents confidentiels", query: "confidentiel" },
+  { label: "Avenants signés", query: "avenant" },
+];
 
 export default function SearchPalette({ open, onClose, documents, contracts, onOpenDocument, onOpenContract }: SearchPaletteProps) {
   const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
   const normalized = query.trim().toLocaleLowerCase("fr");
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setActiveIndex(0);
+    }
+  }, [open]);
 
   const docResults = useMemo(() => {
     if (!normalized) return documents.slice(0, 4);
     return documents.filter((d) =>
-      [d.reference, d.title, d.party, d.author, d.type, d.department, ...d.tags]
+      [d.reference, d.title, d.party, d.author, d.type, d.department, d.confidentiality, d.lifecycle, ...d.tags]
         .join(" ")
         .toLocaleLowerCase("fr")
         .includes(normalized)
@@ -44,6 +57,38 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
   }, [contracts, normalized]);
 
   const empty = normalized && docResults.length === 0 && contractResults.length === 0;
+  const flatResults = useMemo(
+    () => [
+      ...docResults.map((doc) => ({ kind: "document" as const, id: doc.id, doc })),
+      ...contractResults.map((contract) => ({ kind: "contract" as const, id: contract.id, contract })),
+    ],
+    [docResults, contractResults]
+  );
+
+  useEffect(() => {
+    setActiveIndex((index) => Math.min(index, Math.max(0, flatResults.length - 1)));
+  }, [flatResults.length]);
+
+  const openResult = (index: number) => {
+    const result = flatResults[index];
+    if (!result) return;
+    onClose();
+    if (result.kind === "document") onOpenDocument(result.doc);
+    else onOpenContract(result.contract);
+  };
+
+  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((index) => flatResults.length === 0 ? 0 : Math.min(flatResults.length - 1, index + 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.max(0, index - 1));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      openResult(activeIndex);
+    }
+  };
 
   return (
     <Modal open={open} onClose={onClose} size="lg" className="!max-w-2xl">
@@ -52,7 +97,8 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
         <input
           autoFocus
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
+          onKeyDown={onSearchKeyDown}
           placeholder="Rechercher dans le contenu OCR, les métadonnées, les tiers…"
           className="h-9 min-w-0 flex-1 bg-transparent text-[15px] text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
           aria-label="Recherche globale"
@@ -70,12 +116,12 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
           <div className="mb-3 flex flex-wrap gap-2 px-2 pt-1">
             {suggestions.map((suggestion) => (
               <button
-                key={suggestion}
+                key={suggestion.label}
                 type="button"
-                onClick={() => setQuery(suggestion.split(" ")[0])}
+                onClick={() => { setQuery(suggestion.query); setActiveIndex(0); }}
                 className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-500 transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-indigo-500/30 dark:hover:text-indigo-300"
               >
-                <Sparkles size={11} /> {suggestion}
+                <Sparkles size={11} /> {suggestion.label}
               </button>
             ))}
           </div>
@@ -96,15 +142,16 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
               <span className="text-[10px] text-slate-400">{docResults.length} résultat{docResults.length > 1 ? "s" : ""}</span>
             </div>
             <div className="space-y-0.5">
-              {docResults.map((doc) => (
+              {docResults.map((doc, index) => (
                 <button
                   key={doc.id}
                   type="button"
+                  aria-selected={activeIndex === index}
                   onClick={() => {
                     onClose();
                     onOpenDocument(doc);
                   }}
-                  className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-indigo-50/80 dark:hover:bg-indigo-500/[0.08]"
+                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-indigo-50/80 dark:hover:bg-indigo-500/[0.08] ${activeIndex === index ? "bg-indigo-50/80 dark:bg-indigo-500/[0.08]" : ""}`}
                 >
                   <DocumentIcon type={doc.type} size="sm" />
                   <span className="min-w-0 flex-1">
@@ -130,15 +177,16 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
               <span className="text-[10px] text-slate-400">{contractResults.length} résultat{contractResults.length > 1 ? "s" : ""}</span>
             </div>
             <div className="space-y-0.5">
-              {contractResults.map((contract) => (
+              {contractResults.map((contract, index) => (
                 <button
                   key={contract.id}
                   type="button"
+                  aria-selected={activeIndex === docResults.length + index}
                   onClick={() => {
                     onClose();
                     onOpenContract(contract);
                   }}
-                  className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-violet-50/80 dark:hover:bg-violet-500/[0.08]"
+                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-violet-50/80 dark:hover:bg-violet-500/[0.08] ${activeIndex === docResults.length + index ? "bg-violet-50/80 dark:bg-violet-500/[0.08]" : ""}`}
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
                     <FileSignature size={15} />

@@ -77,7 +77,9 @@ export function Button({
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </button>
   );
 }
 
@@ -521,13 +523,13 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
+    <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0 sm:flex-1">
         {eyebrow && <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-indigo-600 dark:text-indigo-400">{eyebrow}</p>}
         <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-[1.7rem]">{title}</h1>
         {description && <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -566,6 +568,18 @@ export function Toasts({ toasts, onDismiss }: { toasts: ToastMessage[]; onDismis
     </div>,
     document.body
   );
+}
+
+export function paginationWindow(current: number, total: number): (number | "gap")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+  const pages = new Set<number>([1, total, current - 1, current, current + 1]);
+  const sorted = [...pages].filter((page) => page >= 1 && page <= total).sort((a, b) => a - b);
+  const result: (number | "gap")[] = [];
+  sorted.forEach((page, index) => {
+    if (index > 0 && page - sorted[index - 1] > 1) result.push("gap");
+    result.push(page);
+  });
+  return result;
 }
 
 export function downloadBlob(content: BlobPart | Blob, filename: string, mime = "text/plain;charset=utf-8") {

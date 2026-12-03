@@ -17,6 +17,8 @@ import {
   Fingerprint,
   History,
   Info,
+  Loader2,
+  LockKeyhole,
   MapPin,
   Pencil,
   Plus,
@@ -41,9 +43,9 @@ import {
   FileTypeBadge,
   Input,
   Modal,
+  formatRelativeTime,
 } from "@/components/ui";
 import {
-  CURRENT_USER,
   addDays,
   cn,
   deadlineLabel,
@@ -53,27 +55,37 @@ import {
   fmtMoney,
   parseDate,
   subtractDays,
+  addMonths,
   type AlertItem,
   type ArchiveDocument,
+  type AuditEntry,
   type Contract,
+  isAutomaticAlert,
 } from "@/lib/archidoc";
-import { uid } from "@/lib/crypto";
+import { sha256File, uid } from "@/lib/crypto";
+import { copyText } from "@/lib/clipboard";
 import { signedDownloadUrl } from "@/lib/backend";
+import { alertChannels, loadAlertRules } from "@/lib/alert-rules";
 
 interface DocumentDetailsProps {
   document: ArchiveDocument | null;
   contract?: Contract;
+  auditEntries: AuditEntry[];
+  currentUserName: string;
   onClose: () => void;
   onDownload: (doc: ArchiveDocument) => void;
   onShare: (doc: ArchiveDocument) => void;
   onOpenContract: (contract: Contract) => void;
+  onToggleLegalHold: (doc: ArchiveDocument) => void;
+  onPrint: (doc: ArchiveDocument) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
-export function DocumentDetails({ document, contract, onClose, onDownload, onShare, onOpenContract, onToast }: DocumentDetailsProps) {
+export function DocumentDetails({ document, contract, auditEntries, currentUserName, onClose, onDownload, onShare, onOpenContract, onToggleLegalHold, onPrint, onToast }: DocumentDetailsProps) {
   const [tab, setTab] = useState<"preview" | "metadata" | "versions" | "lifecycle">("preview");
   const [zoom, setZoom] = useState(85);
   const [verified, setVerified] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +93,7 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
       setTab("preview");
       setZoom(85);
       setVerified(false);
+      setVerifying(false);
     }
   }, [document?.id]);
 
@@ -97,10 +110,43 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
 
   if (!document) return null;
 
+  const verifyDocument = async () => {
+    if (!document?.storagePath) {
+      onToast("Vérification indisponible", "Cette fiche de démonstration ne contient pas de fichier binaire à contrôler.", "info");
+      return;
+    }
+    setVerifying(true);
+    try {
+      const url = fileUrl ?? await signedDownloadUrl(document.storagePath);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const digest = await sha256File(await response.blob());
+      if (digest.toLowerCase() !== document.hash.toLowerCase()) {
+        setVerified(false);
+        onToast("Empreinte différente", "Le fichier stocké ne correspond pas à l’empreinte enregistrée. Ouvrez une investigation.", "error");
+        return;
+      }
+      setVerified(true);
+      onToast("Document intègre", "L’empreinte SHA-256 recalculée correspond à celle du versement.", "success");
+    } catch {
+      onToast("Vérification impossible", "Le fichier n’a pas pu être téléchargé pour le contrôle d’intégrité.", "error");
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const printDocument = () => {
-    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${document.reference}</title><style>@page{margin:22mm}body{font-family:Arial,sans-serif;color:#1e293b;line-height:1.6}.header{display:flex;justify-content:space-between;border-bottom:2px solid #4f46e5;padding-bottom:15px}.brand{font-weight:bold;color:#4f46e5;font-size:20px}.ref{font-family:monospace;font-size:11px;color:#64748b}h1{font-size:22px;margin-top:35px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:#f8fafc;padding:18px;margin:25px 0;font-size:12px}.content{margin-top:35px;font-size:13px}.watermark{position:fixed;top:45%;left:15%;font-size:60px;color:rgba(225,29,72,.08);transform:rotate(-35deg);font-weight:bold}.footer{position:fixed;bottom:0;left:0;right:0;border-top:1px solid #e2e8f0;padding-top:10px;font-size:9px;color:#64748b}</style></head><body><div class="watermark">${CURRENT_USER.name.toUpperCase()} · ${new Date().toLocaleDateString("fr-FR")}</div><div class="header"><span class="brand">ArchiDoc</span><span class="ref">${document.reference}<br>Empreinte vérifiée</span></div><h1>${document.title}</h1><div class="meta"><div><strong>Type</strong><br>${document.type}</div><div><strong>Service</strong><br>${document.department}</div><div><strong>Auteur</strong><br>${document.author}</div><div><strong>Tiers</strong><br>${document.party}</div><div><strong>Date</strong><br>${fmtDate(document.date)}</div><div><strong>Confidentialité</strong><br>${document.confidentiality}</div></div><div class="content"><p>Ceci est une copie de consultation générée depuis la plateforme ArchiDoc. Le document original, ses versions et son empreinte SHA-256 sont conservés dans le fonds d’archives.</p><p>Conservation : ${document.retention}<br>Cycle de vie : ${document.lifecycle}<br>Version : ${document.version}</p></div><div class="footer">Imprimé par ${CURRENT_USER.name} le ${new Date().toLocaleString("fr-FR")} · ${document.hash}</div><script>window.print()</script></body></html>`;
+    const esc = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(document.reference)}</title><style>@page{margin:22mm}body{font-family:Arial,sans-serif;color:#1e293b;line-height:1.6}.header{display:flex;justify-content:space-between;border-bottom:2px solid #4f46e5;padding-bottom:15px}.brand{font-weight:bold;color:#4f46e5;font-size:20px}.ref{font-family:monospace;font-size:11px;color:#64748b}h1{font-size:22px;margin-top:35px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:#f8fafc;padding:18px;margin:25px 0;font-size:12px}.content{margin-top:35px;font-size:13px}.watermark{position:fixed;top:45%;left:15%;font-size:60px;color:rgba(225,29,72,.08);transform:rotate(-35deg);font-weight:bold}.footer{position:fixed;bottom:0;left:0;right:0;border-top:1px solid #e2e8f0;padding-top:10px;font-size:9px;color:#64748b}</style></head><body><div class="watermark">${esc(currentUserName.toUpperCase())} · ${new Date().toLocaleDateString("fr-FR")}</div><div class="header"><span class="brand">ArchiDoc</span><span class="ref">${esc(document.reference)}<br>Empreinte enregistrée</span></div><h1>${esc(document.title)}</h1><div class="meta"><div><strong>Type</strong><br>${esc(document.type)}</div><div><strong>Service</strong><br>${esc(document.department)}</div><div><strong>Auteur</strong><br>${esc(document.author)}</div><div><strong>Tiers</strong><br>${esc(document.party)}</div><div><strong>Date</strong><br>${fmtDate(document.date)}</div><div><strong>Confidentialité</strong><br>${esc(document.confidentiality)}</div></div><div class="content"><p>Ceci est une copie de consultation générée depuis la plateforme ArchiDoc. Le document original, ses versions et son empreinte SHA-256 sont conservés dans le fonds d’archives.</p><p>Conservation : ${esc(document.retention)}<br>Cycle de vie : ${esc(document.lifecycle)}<br>Version : ${document.version}</p></div><div class="footer">Imprimé par ${esc(currentUserName)} le ${new Date().toLocaleString("fr-FR")} · ${esc(document.hash)}</div><script>window.print()</script></body></html>`;
     const win = window.open("", "_blank", "width=850,height=900");
-    if (win) { win.document.write(html); win.document.close(); onToast("Impression journalisée", "Un filigrane au nom de l’utilisateur a été ajouté.", "info"); } else onToast("Fenêtre bloquée", "Autorisez les fenêtres pop-up pour imprimer.", "warning");
+    if (win) {
+      win.document.write(html);
+      win.document.close();
+      onPrint(document);
+      onToast("Impression journalisée", "Un filigrane au nom de l’utilisateur a été ajouté.", "info");
+    } else {
+      onToast("Fenêtre bloquée", "Autorisez les fenêtres pop-up pour imprimer.", "warning");
+    }
   };
 
   return (
@@ -142,17 +188,17 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
           <div className="flex-1 overflow-auto p-4 sm:p-7">
             {fileUrl && (document.format === "PDF" || document.format === "PDF/A") ? (
               <iframe src={`${fileUrl}#toolbar=1&navpanes=0`} title={document.title} className="h-[75vh] min-h-[560px] w-full rounded-xl border border-slate-200 bg-white shadow-xl" />
-            ) : fileUrl && document.format === "PNG" ? (
+            ) : fileUrl && ["PNG", "JPG", "WEBP"].includes(document.format) ? (
               <div className="flex min-h-[680px] items-start justify-center"><img src={fileUrl} alt={document.title} className="max-h-[75vh] max-w-full rounded-xl bg-white object-contain shadow-xl" /></div>
             ) : (
             <div className="relative mx-auto min-h-[680px] origin-top bg-white p-8 shadow-xl shadow-slate-900/10 transition-all duration-200 sm:p-11" style={{ width: `${zoom}%`, minWidth: 320, maxWidth: 760 }}>
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
-                <span className="-rotate-[35deg] whitespace-nowrap text-4xl font-black uppercase tracking-wider text-slate-900/[0.035] dark:text-slate-900/[0.04]">Copie de consultation · {CURRENT_USER.name}</span>
+                <span className="-rotate-[35deg] whitespace-nowrap text-4xl font-black uppercase tracking-wider text-slate-900/[0.035] dark:text-slate-900/[0.04]">Copie de consultation · {currentUserName}</span>
               </div>
               <div className="relative">
                 <div className="flex items-start justify-between border-b-2 border-indigo-600 pb-4">
                   <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white"><Archive size={16} /></span><span className="font-display text-lg font-bold text-indigo-700">ArchiDoc</span></div>
-                  <div className="text-right"><p className="font-mono text-[9px] text-slate-400">{document.reference}</p><p className="mt-1 flex items-center justify-end gap-1 text-[8px] font-semibold text-emerald-600"><ShieldCheck size={9} /> EMPREINTE VÉRIFIÉE</p></div>
+                  <div className="text-right"><p className="font-mono text-[9px] text-slate-400">{document.reference}</p><p className="mt-1 flex items-center justify-end gap-1 text-[8px] font-semibold text-emerald-600"><ShieldCheck size={9} /> EMPREINTE SHA-256</p></div>
                 </div>
                 <div className="mt-8"><Badge tone="slate">{document.type}</Badge><h2 className="mt-3 font-display text-2xl font-bold leading-tight tracking-tight text-slate-900">{document.title}</h2><p className="mt-2 text-xs text-slate-400">{document.party} · {fmtDateLong(document.date)}</p></div>
                 <div className="mt-7 grid grid-cols-2 gap-4 rounded-xl bg-slate-50 p-4 text-[10px]">
@@ -183,7 +229,13 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
 
       {tab === "metadata" && (
         <div className="space-y-5 p-5 sm:p-6">
-          <div className="flex flex-wrap items-center gap-2"><ConfidentialityBadge level={document.confidentiality} /><Badge tone={document.lifecycle === "Actif" ? "green" : "blue"}>{document.lifecycle}</Badge>{document.ocr && <Badge tone="indigo"><Sparkles size={10} /> OCR français</Badge>}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <ConfidentialityBadge level={document.confidentiality} />
+            <Badge tone={document.lifecycle === "Actif" ? "green" : "blue"}>{document.lifecycle}</Badge>
+            {document.ocr && <Badge tone="indigo"><Sparkles size={10} /> OCR français</Badge>}
+            {document.legalHold && <Badge tone="red"><LockKeyhole size={10} /> Gel juridique</Badge>}
+            <Button size="sm" variant="secondary" className="ml-auto" onClick={() => onToggleLegalHold(document)}><LockKeyhole size={13} /> {document.legalHold ? "Lever le gel" : "Appliquer un gel"}</Button>
+          </div>
           <section>
             <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Métadonnées d’indexation</h3>
             <dl className="mt-3 grid grid-cols-1 gap-x-6 sm:grid-cols-2">
@@ -194,10 +246,10 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
           </section>
           <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
             <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><Fingerprint size={15} className="text-indigo-500" /> Empreinte & horodatage</h3>
-            <div className="mt-3 flex items-start gap-2 rounded-xl bg-slate-950 p-3"><code className="min-w-0 flex-1 break-all font-mono text-[9px] leading-relaxed text-emerald-400">SHA-256:{document.hash}</code><button type="button" onClick={() => { navigator.clipboard?.writeText(document.hash); onToast("Empreinte copiée", "Le hash SHA-256 est dans le presse-papiers.", "success"); }} className="shrink-0 text-slate-500 hover:text-white" aria-label="Copier l’empreinte"><Copy size={13} /></button></div>
-            <div className="mt-3 flex items-center justify-between gap-3"><p className="text-[10px] text-slate-400">Horodaté le {fmtDateLong(document.date)} · Certificat de confiance</p><Button size="sm" variant={verified ? "subtle" : "secondary"} onClick={() => { setVerified(true); onToast("Document intègre", "L’empreinte recalculée correspond à l’original.", "success"); }}>{verified ? <><CheckCircle2 size={13} /> Vérifiée</> : <><Fingerprint size={13} /> Vérifier</>}</Button></div>
+            <div className="mt-3 flex items-start gap-2 rounded-xl bg-slate-950 p-3"><code className="min-w-0 flex-1 break-all font-mono text-[9px] leading-relaxed text-emerald-400">SHA-256:{document.hash}</code><button type="button" onClick={async () => { const copied = await copyText(document.hash); onToast(copied ? "Empreinte copiée" : "Copie automatique bloquée", copied ? "Le hash SHA-256 est dans le presse-papiers." : "Sélectionnez l’empreinte affichée puis utilisez Ctrl+C.", copied ? "success" : "warning"); }} className="shrink-0 text-slate-500 hover:text-white" aria-label="Copier l’empreinte"><Copy size={13} /></button></div>
+            <div className="mt-3 flex items-center justify-between gap-3"><p className="text-[10px] text-slate-400">Empreinte enregistrée au versement · {fmtDateLong(document.date)}</p><Button size="sm" variant={verified ? "subtle" : "secondary"} onClick={verifyDocument} disabled={verifying}>{verifying ? <><Loader2 size={13} className="animate-spin" /> Contrôle…</> : verified ? <><CheckCircle2 size={13} /> Vérifiée</> : <><Fingerprint size={13} /> Vérifier</>}</Button></div>
           </section>
-          {document.paperLocation && <section className="flex gap-3 rounded-2xl border border-amber-200/70 bg-amber-50/50 p-4 dark:border-amber-500/20 dark:bg-amber-500/[0.05]"><MapPin size={19} className="shrink-0 text-amber-600 dark:text-amber-400" /><div><h3 className="text-xs font-semibold text-amber-900 dark:text-amber-200">Original papier</h3><p className="mt-1 text-[11px] text-amber-800/75 dark:text-amber-200/65">{document.paperLocation}</p><button type="button" onClick={() => onToast("Demande d’emprunt", "La demande a été transmise à l’archiviste.", "success")} className="mt-2 text-[11px] font-bold text-amber-700 hover:underline dark:text-amber-300">Demander l’emprunt →</button></div></section>}
+          {document.paperLocation && <section className="flex gap-3 rounded-2xl border border-amber-200/70 bg-amber-50/50 p-4 dark:border-amber-500/20 dark:bg-amber-500/[0.05]"><MapPin size={19} className="shrink-0 text-amber-600 dark:text-amber-400" /><div><h3 className="text-xs font-semibold text-amber-900 dark:text-amber-200">Original papier</h3><p className="mt-1 text-[11px] text-amber-800/75 dark:text-amber-200/65">{document.paperLocation}</p><button type="button" onClick={() => onToast("Prêt d’original", "Le module de prêt n’est pas connecté. Contactez directement l’archiviste pour organiser l’emprunt.", "info")} className="mt-2 text-[11px] font-bold text-amber-700 hover:underline dark:text-amber-300">Demander l’emprunt →</button></div></section>}
           {contract && <button type="button" onClick={() => onOpenContract(contract)} className="flex w-full items-center gap-3 rounded-2xl border border-violet-200/70 bg-violet-50/50 p-4 text-left dark:border-violet-500/20 dark:bg-violet-500/[0.05]"><FileSignature size={19} className="text-violet-600 dark:text-violet-400" /><span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold uppercase tracking-wider text-violet-500">Contrat associé</span><span className="mt-0.5 block truncate text-xs font-semibold text-violet-900 dark:text-violet-200">{contract.title}</span></span><ExternalLink size={15} className="text-violet-400" /></button>}
         </div>
       )}
@@ -213,10 +265,10 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
                 <div key={version} className="relative flex gap-4">
                   <span className={cn("relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2", current ? "border-indigo-500 bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300" : "border-slate-200 bg-white text-slate-400 dark:border-slate-700 dark:bg-slate-800")}><History size={16} /></span>
                   <div className={cn("min-w-0 flex-1 rounded-2xl border p-4", current ? "border-indigo-200 bg-indigo-50/40 dark:border-indigo-500/25 dark:bg-indigo-500/[0.05]" : "border-slate-200 dark:border-slate-700")}>
-                    <div className="flex flex-wrap items-center gap-2"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Version {version}.0</p>{current && <Badge tone="green" className="px-2 py-0.5 text-[9px]">Courante</Badge>}<span className="ml-auto text-[10px] text-slate-400">{fmtDate(addDays(document.date, index * -17))}</span></div>
-                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{current ? "Version validée et versée dans le fonds d’archives" : index === 1 ? "Correction des métadonnées et remplacement du fichier" : "Version initiale du document"}</p>
-                    <div className="mt-2.5 flex items-center gap-2 text-[10px] text-slate-400"><Avatar initials={current ? "MC" : "SD"} size="sm" color={current ? "from-rose-500 to-pink-600" : "from-indigo-500 to-violet-600"} /><span>{current ? "Mariama Condé" : "Salifou Diawara"}</span><span>·</span><span>{fmtBytes(Math.round(document.size * (1 - index * 0.06)))}</span></div>
-                    {!current && <Button size="sm" variant="secondary" className="mt-3" onClick={() => onToast("Version restaurée", `La version ${version}.0 est devenue la version courante. L’historique est conservé.`, "success")}><RotateCcw size={13} /> Restaurer cette version</Button>}
+                    <div className="flex flex-wrap items-center gap-2"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Version {version}.0</p>{current && <Badge tone="green" className="px-2 py-0.5 text-[9px]">Courante</Badge>}{current && <span className="ml-auto text-[10px] text-slate-400">{fmtDate(document.date)}</span>}</div>
+                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{current ? "Version validée et versée dans le fonds d’archives" : "Version antérieure — les métadonnées détaillées ne sont pas jointes à ce jeu de données."}</p>
+                    {current && <div className="mt-2.5 flex items-center gap-2 text-[10px] text-slate-400"><Avatar initials={document.author.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()} size="sm" /><span>{document.author}</span><span>·</span><span>{fmtBytes(document.size)}</span></div>}
+                    {!current && <Badge tone="slate" className="mt-3">Version archivée</Badge>}
                   </div>
                 </div>
               );
@@ -242,14 +294,20 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
           <section>
             <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Traçabilité récente</h3>
             <div className="mt-4 space-y-4">
-              {[
-                { action: "Consultation", user: CURRENT_USER.name, role: CURRENT_USER.role, date: "À l’instant", icon: FileText, tone: "blue" },
-                { action: "Vérification d’intégrité", user: "Système", role: "Tâche planifiée", date: "Il y a 2 h", icon: Fingerprint, tone: "green" },
-                { action: "Téléchargement", user: "Ibrahima Sow", role: "Responsable de service", date: "Hier à 15:42", icon: Download, tone: "amber" },
-                { action: "Versement & indexation OCR", user: document.author, role: "Gestionnaire documentaire", date: fmtDate(document.date), icon: Archive, tone: "violet" },
-              ].map((event, i) => (
-                <div key={`${event.action}-${i}`} className="flex gap-3"><span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", event.tone === "blue" && "bg-sky-50 text-sky-500 dark:bg-sky-500/15", event.tone === "green" && "bg-emerald-50 text-emerald-500 dark:bg-emerald-500/15", event.tone === "amber" && "bg-amber-50 text-amber-500 dark:bg-amber-500/15", event.tone === "violet" && "bg-violet-50 text-violet-500 dark:bg-violet-500/15")}><event.icon size={14} /></span><div className="min-w-0 flex-1 border-b border-slate-100 pb-4 dark:border-slate-800"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{event.action}</p><span className="shrink-0 text-[9.5px] text-slate-400">{event.date}</span></div><p className="mt-0.5 text-[10.5px] text-slate-400">{event.user} · {event.role}</p></div></div>
-              ))}
+              {auditEntries.filter((entry) => entry.targetRef === document.reference).length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-[11px] text-slate-400 dark:border-slate-700">Aucun événement journalisé pour cette référence dans les données chargées.</p>
+              ) : auditEntries.filter((entry) => entry.targetRef === document.reference).slice(0, 6).map((entry) => {
+                const Icon = entry.action === "Téléchargement" || entry.action === "Impression" ? Download : entry.action === "Création" ? Archive : entry.action === "Suppression" ? AlertTriangle : FileText;
+                return (
+                  <div key={entry.id} className="flex gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-500 dark:bg-sky-500/15"><Icon size={14} /></span>
+                    <div className="min-w-0 flex-1 border-b border-slate-100 pb-4 dark:border-slate-800">
+                      <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{entry.action}</p><span className="shrink-0 text-[9.5px] text-slate-400">{formatRelativeTime(entry.date)}</span></div>
+                      <p className="mt-0.5 text-[10.5px] text-slate-400">{entry.user} · {entry.role}</p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -264,14 +322,17 @@ interface ContractDetailsProps {
   contract: Contract | null;
   documents: ArchiveDocument[];
   alerts: AlertItem[];
+  currentUserName: string;
   onClose: () => void;
   onOpenDocument: (doc: ArchiveDocument) => void;
   onUpdateContract: (contract: Contract) => void;
   onMarkAlert: (id: string) => void;
+  onCreateAlert: (contract: Contract) => void;
+  onAddDocument: (contract: Contract) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
-export function ContractDetails({ contract, documents, alerts, onClose, onOpenDocument, onUpdateContract, onMarkAlert, onToast }: ContractDetailsProps) {
+export function ContractDetails({ contract, documents, alerts, currentUserName, onClose, onOpenDocument, onUpdateContract, onMarkAlert, onCreateAlert, onAddDocument, onToast }: ContractDetailsProps) {
   const [tab, setTab] = useState<"summary" | "alerts" | "documents" | "execution">("summary");
   const [avenantOpen, setAvenantOpen] = useState(false);
   const [avenantEnd, setAvenantEnd] = useState("");
@@ -288,6 +349,29 @@ export function ContractDetails({ contract, documents, alerts, onClose, onOpenDo
 
   const relatedDocs = documents.filter((d) => d.contractId === contract.id);
   const contractAlerts = alerts.filter((a) => a.contractId === contract.id);
+  const automaticAlerts = contractAlerts
+    .filter(isAutomaticAlert)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const alertRules = loadAlertRules();
+  const reminderDelays = alertRules.delays;
+  const configuredChannels = alertChannels(alertRules).join(" + ") || "Aucun canal";
+  // Les alertes enregistrées font foi ; à défaut, on affiche le calendrier
+  // configuré plutôt que les anciens délais codés en dur.
+  const automaticReminders = automaticAlerts.length > 0
+    ? automaticAlerts.map((alert) => ({
+        id: alert.id,
+        days: Math.max(0, Math.round((parseDate(contract.noticeDeadline).getTime() - parseDate(alert.dueDate).getTime()) / 86_400_000)),
+        date: alert.dueDate,
+        channels: alert.channels.join(" + ") || "Application",
+        passed: parseDate(alert.dueDate).getTime() <= Date.now(),
+      }))
+    : reminderDelays.map((days) => ({
+        id: `configured-${days}`,
+        days,
+        date: subtractDays(contract.noticeDeadline, days),
+        channels: configuredChannels,
+        passed: parseDate(subtractDays(contract.noticeDeadline, days)).getTime() <= Date.now(),
+      }));
   const start = parseDate(contract.startsAt).getTime();
   const end = parseDate(contract.endDate).getTime();
   const now = Date.now();
@@ -301,7 +385,7 @@ export function ContractDetails({ contract, documents, alerts, onClose, onOpenDo
       endDate: avenantEnd,
       noticeDeadline: subtractDays(avenantEnd, contract.noticeDays),
       avenants: contract.avenants + 1,
-      history: [{ id: uid(), date: new Date().toISOString().slice(0, 10), label: `Avenant n°${contract.avenants + 1} — ${avenantNote || "mise à jour des dates"}`, author: CURRENT_USER.name }, ...contract.history],
+      history: [{ id: uid(), date: new Date().toISOString().slice(0, 10), label: `Avenant n°${contract.avenants + 1} — ${avenantNote || "mise à jour des dates"}`, author: currentUserName }, ...contract.history],
     };
     onUpdateContract(updated);
     setAvenantOpen(false);
@@ -339,7 +423,20 @@ export function ContractDetails({ contract, documents, alerts, onClose, onOpenDo
       >
         {tab === "summary" && (
           <div className="space-y-5 p-5 sm:p-6">
-            <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => { setAvenantEnd(contract.endDate); setAvenantOpen(true); }}><Pencil size={14} /> Créer un avenant</Button><Button variant="secondary" onClick={() => onToast("Alerte personnalisée", "Configurez les délais depuis l’onglet Échéances & alertes.", "info")}><BellRing size={14} /> Ajouter une alerte</Button><Button variant="secondary" onClick={() => { const updated = { ...contract, status: "Actif" as const }; onUpdateContract(updated); onToast("Contrat renouvelé", "Le statut du contrat est désormais Actif.", "success"); }}><RotateCcw size={14} /> Marquer renouvelé</Button></div>
+            <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => { setAvenantEnd(contract.endDate); setAvenantOpen(true); }}><Pencil size={14} /> Créer un avenant</Button><Button variant="secondary" onClick={() => onCreateAlert(contract)}><BellRing size={14} /> Ajouter une alerte</Button><Button variant="secondary" onClick={() => {
+              const renewedStart = addDays(contract.endDate, 1);
+              const renewedEnd = addMonths(renewedStart, contract.durationMonths);
+              const updated = {
+                ...contract,
+                status: "Actif" as const,
+                startsAt: renewedStart,
+                endDate: renewedEnd,
+                noticeDeadline: subtractDays(renewedEnd, contract.noticeDays),
+                history: [{ id: uid(), date: new Date().toISOString().slice(0, 10), label: `Contrat renouvelé — nouvelle période jusqu’au ${fmtDate(renewedEnd)}`, author: currentUserName }, ...contract.history],
+              };
+              onUpdateContract(updated);
+              onToast("Contrat renouvelé", `Nouvelle période du ${fmtDate(renewedStart)} au ${fmtDate(renewedEnd)}. Les alertes ont été reprogrammées.`, "success");
+            }}><RotateCcw size={14} /> Marquer renouvelé</Button></div>
 
             <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-[#17213a] to-indigo-950 p-5 text-white">
               <div className="absolute -right-10 -top-12 h-40 w-40 rounded-full border-[24px] border-white/[0.04]" />
@@ -366,13 +463,11 @@ export function ContractDetails({ contract, documents, alerts, onClose, onOpenDo
         {tab === "alerts" && (
           <div className="space-y-5 p-5 sm:p-6">
             <section className="rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
-              <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Alertes programmées</h3><p className="mt-0.5 text-[11px] text-slate-400">Avant la date limite de préavis · {fmtDate(contract.noticeDeadline)}</p></div><Badge tone="indigo">4 rappels</Badge></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Alertes programmées</h3><p className="mt-0.5 text-[11px] text-slate-400">Avant la date limite de préavis · {fmtDate(contract.noticeDeadline)}</p></div><Badge tone="indigo">{automaticReminders.length} rappel{automaticReminders.length > 1 ? "s" : ""}</Badge></div>
               <div className="mt-4 space-y-2.5">
-                {[90, 60, 30, 7].map((days) => {
-                  const alertDate = subtractDays(contract.noticeDeadline, days);
-                  const passed = parseDate(alertDate).getTime() <= Date.now();
-                  return <div key={days} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><span className={cn("flex h-8 w-8 items-center justify-center rounded-lg", passed ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15" : "bg-white text-slate-400 dark:bg-slate-800")}>{passed ? <CheckCircle2 size={15} /> : <Clock3 size={15} />}</span><div className="min-w-0 flex-1"><p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">Rappel à J-{days}</p><p className="mt-0.5 text-[9.5px] text-slate-400">{fmtDate(alertDate)} · Application + e-mail</p></div><Badge tone={passed ? "green" : "slate"} className="px-2 py-0.5 text-[9px]">{passed ? "Déclenchée" : "Programmée"}</Badge></div>;
-                })}
+                {automaticReminders.map((reminder) => (
+                  <div key={reminder.id} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"><span className={cn("flex h-8 w-8 items-center justify-center rounded-lg", reminder.passed ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15" : "bg-white text-slate-400 dark:bg-slate-800")}>{reminder.passed ? <CheckCircle2 size={15} /> : <Clock3 size={15} />}</span><div className="min-w-0 flex-1"><p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">Rappel à J-{reminder.days}</p><p className="mt-0.5 text-[9.5px] text-slate-400">{fmtDate(reminder.date)} · {reminder.channels}</p></div><Badge tone={reminder.passed ? "green" : "slate"} className="px-2 py-0.5 text-[9px]">{reminder.passed ? "Déclenchée" : "Programmée"}</Badge></div>
+                ))}
               </div>
             </section>
 
@@ -386,7 +481,7 @@ export function ContractDetails({ contract, documents, alerts, onClose, onOpenDo
 
         {tab === "documents" && (
           <div className="space-y-4 p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Dossier contractuel</h3><p className="mt-0.5 text-[11px] text-slate-400">Contrat signé, avenants, annexes et preuves</p></div><Button size="sm" variant="secondary" onClick={() => onToast("Ajout de pièce", "Le document sera lié à " + contract.reference, "info")}><Plus size={14} /> Ajouter une pièce</Button></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Dossier contractuel</h3><p className="mt-0.5 text-[11px] text-slate-400">Contrat signé, avenants, annexes et preuves</p></div><Button size="sm" variant="secondary" onClick={() => onAddDocument(contract)}><Plus size={14} /> Ajouter une pièce</Button></div>
             {relatedDocs.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-200 py-12 text-center dark:border-slate-700"><FileCheck2 size={26} className="mx-auto text-slate-300" /><p className="mt-3 text-xs font-semibold text-slate-600 dark:text-slate-300">Aucune pièce liée</p><p className="mt-1 text-[10.5px] text-slate-400">Versez le contrat signé ou créez un avenant.</p></div> : <div className="space-y-2.5">{relatedDocs.map((doc) => <button key={doc.id} type="button" onClick={() => onOpenDocument(doc)} className="group flex w-full items-center gap-3 rounded-2xl border border-slate-200 p-4 text-left transition-all hover:border-indigo-200 hover:shadow-md dark:border-slate-700 dark:hover:border-indigo-500/30"><DocumentIcon type={doc.type} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{doc.title}</span><span className="mt-1 flex items-center gap-2"><span className="font-mono text-[9px] text-slate-400">{doc.reference}</span><FileTypeBadge format={doc.format} /><span className="text-[9.5px] text-slate-400">v{doc.version} · {fmtBytes(doc.size)}</span></span></span><ConfidentialityBadge level={doc.confidentiality} compact /><ExternalLink size={15} className="text-slate-300 group-hover:text-indigo-500" /></button>)}</div>}
             <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700"><h4 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><FileSignature size={15} className="text-violet-500" /> Signature</h4><div className="mt-3 flex items-center gap-3"><span className={cn("flex h-9 w-9 items-center justify-center rounded-full", contract.signedAt ? "bg-emerald-50 text-emerald-500 dark:bg-emerald-500/15" : "bg-amber-50 text-amber-500 dark:bg-amber-500/15")}>{contract.signedAt ? <CheckCircle2 size={18} /> : <Clock3 size={18} />}</span><div><p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{contract.signedAt ? "Contrat signé par les parties" : contract.status === "En attente de signature" ? "Signature électronique en cours" : "En attente de signature"}</p><p className="mt-0.5 text-[10px] text-slate-400">{contract.signedAt ? `Signé le ${fmtDate(contract.signedAt)} · Preuve de signature archivée` : "Le circuit de signature n’est pas finalisé"}</p></div></div></div>
           </div>
@@ -412,7 +507,7 @@ export function ContractDetails({ contract, documents, alerts, onClose, onOpenDo
           <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Dates actuelles</p><div className="mt-2 flex items-center justify-between gap-3 text-xs"><span className="text-slate-500">Fin : {fmtDate(contract.endDate)}</span><ArrowRight size={13} className="text-slate-300" /><span className="font-semibold text-indigo-600 dark:text-indigo-400">Nouvelle fin à définir</span></div></div>
           <Field label="Nouvelle date de fin" required><Input type="date" value={avenantEnd} min={contract.endDate} onChange={(e) => setAvenantEnd(e.target.value)} /></Field>
           <Field label="Objet de l’avenant"><Input value={avenantNote} onChange={(e) => setAvenantNote(e.target.value)} placeholder="Ex. : prorogation de 12 mois" /></Field>
-          {avenantEnd && <div className="flex items-start gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 dark:border-indigo-500/20 dark:bg-indigo-500/[0.06]"><CalendarClock size={16} className="mt-0.5 shrink-0 text-indigo-500" /><div><p className="text-[11px] font-semibold text-indigo-900 dark:text-indigo-200">Nouvelle date limite de préavis</p><p className="mt-0.5 text-xs font-bold text-indigo-700 dark:text-indigo-300">{fmtDateLong(subtractDays(avenantEnd, contract.noticeDays))}</p><p className="mt-0.5 text-[10px] text-indigo-600/70 dark:text-indigo-300/60">Les alertes 90 / 60 / 30 / 7 jours seront reprogrammées.</p></div></div>}
+          {avenantEnd && <div className="flex items-start gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 dark:border-indigo-500/20 dark:bg-indigo-500/[0.06]"><CalendarClock size={16} className="mt-0.5 shrink-0 text-indigo-500" /><div><p className="text-[11px] font-semibold text-indigo-900 dark:text-indigo-200">Nouvelle date limite de préavis</p><p className="mt-0.5 text-xs font-bold text-indigo-700 dark:text-indigo-300">{fmtDateLong(subtractDays(avenantEnd, contract.noticeDays))}</p><p className="mt-0.5 text-[10px] text-indigo-600/70 dark:text-indigo-300/60">Les alertes {reminderDelays.map((days) => `J-${days}`).join(" / ")} seront reprogrammées.</p></div></div>}
         </div>
       </Modal>
     </>

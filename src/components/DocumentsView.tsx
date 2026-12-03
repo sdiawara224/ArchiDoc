@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import JSZip from "jszip";
 import {
   Archive,
@@ -36,10 +36,13 @@ import {
   Select,
   documentToCSV,
   downloadBlob,
+  paginationWindow,
 } from "@/components/ui";
+import { signedDownloadUrl } from "@/lib/backend";
 import {
   DEPARTMENTS,
   DOCUMENT_TYPES,
+  INITIAL_DOCUMENTS,
   cn,
   fmtBytes,
   fmtDate,
@@ -53,10 +56,17 @@ import {
 
 interface DocumentsViewProps {
   documents: ArchiveDocument[];
+  trash: ArchiveDocument[];
+  canManageTrash: boolean;
+  demoData: boolean;
   onOpenDocument: (doc: ArchiveDocument) => void;
   onDownloadDocument: (doc: ArchiveDocument) => void;
   onNewDocument: () => void;
   onShareDocument: (doc: ArchiveDocument) => void;
+  onMoveToTrash: (doc: ArchiveDocument) => void;
+  onRestoreDocument: (doc: ArchiveDocument) => void;
+  onPurgeDocument: (doc: ArchiveDocument) => void;
+  onToggleLegalHold: (doc: ArchiveDocument) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
@@ -64,12 +74,21 @@ const PAGE_SIZE = 8;
 
 export default function DocumentsView({
   documents,
+  trash,
+  canManageTrash,
+  demoData,
   onOpenDocument,
   onDownloadDocument,
   onNewDocument,
   onShareDocument,
+  onMoveToTrash,
+  onRestoreDocument,
+  onPurgeDocument,
+  onToggleLegalHold,
   onToast,
 }: DocumentsViewProps) {
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState<Department | "all">("all");
   const [type, setType] = useState<DocumentType | "all">("all");
@@ -108,6 +127,32 @@ export default function DocumentsView({
   const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const activeFilterCount = [department, type, confidentiality, lifecycle].filter((v) => v !== "all").length + (query ? 1 : 0);
   const allSelected = pageItems.length > 0 && pageItems.every((d) => selected.includes(d.id));
+  const intermediateCount = documents.filter((doc) => doc.lifecycle === "Archive intermédiaire").length;
+  const initialIntermediateCount = INITIAL_DOCUMENTS.filter((doc) => doc.lifecycle === "Archive intermédiaire").length;
+  const totalVolume = documents.reduce((sum, doc) => sum + doc.size, 0);
+  const volumeLabel = totalVolume >= 1024 ** 4
+    ? `${(totalVolume / 1024 ** 4).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} To`
+    : totalVolume >= 1024 ** 3
+      ? `${(totalVolume / 1024 ** 3).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go`
+      : fmtBytes(totalVolume);
+
+  useEffect(() => {
+    setSelected((previous) => previous.filter((id) => documents.some((doc) => doc.id === id)));
+  }, [documents]);
+
+  useEffect(() => {
+    if (!menuId) return;
+    const close = () => setMenuId(null);
+    // Le défilement d'un panneau interne (tableau, visionneuse) ne doit pas
+    // refermer le menu juste après son ouverture. Seul le scroll de la page
+    // ou un redimensionnement invalide sa position.
+    window.addEventListener("scroll", close);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close);
+      window.removeEventListener("resize", close);
+    };
+  }, [menuId]);
 
   const resetFilters = () => {
     setQuery("");
@@ -161,32 +206,61 @@ export default function DocumentsView({
 
   const downloadSelectionZip = async () => {
     const selection = documents.filter((doc) => selected.includes(doc.id));
-    if (selection.length === 0) return;
-    const zip = new JSZip();
-    const folder = zip.folder("archidoc-export");
-    selection.forEach((doc) => {
-      const content = [
-        "ARCHIDOC — COPIE D’ARCHIVE",
-        `Référence : ${doc.reference}`,
-        `Titre : ${doc.title}`,
-        `Type : ${doc.type}`,
-        `Service : ${doc.department}`,
-        `Date : ${fmtDate(doc.date)}`,
-        `Auteur : ${doc.author}`,
-        `Tiers : ${doc.party}`,
-        `Confidentialité : ${doc.confidentiality}`,
-        `Conservation : ${doc.retention}`,
-        `Version : ${doc.version}`,
-        `Empreinte SHA-256 : ${doc.hash}`,
-        "",
-        "Copie de démonstration — le binaire original est conservé dans le stockage sécurisé.",
-      ].join("\n");
-      folder?.file(`${doc.reference}.txt`, content);
-    });
-    folder?.file("index-documents.csv", `\ufeff${documentToCSV(selection)}`);
-    const blob = await zip.generateAsync({ type: "blob" });
-    downloadBlob(blob, `archidoc-documents-${new Date().toISOString().slice(0, 10)}.zip`, "application/zip");
-    onToast("Archive ZIP téléchargée", `${selection.length} documents et l’index des métadonnées ont été inclus.`, "success");
+    if (selection.length === 0 || exporting) return;
+    setExporting(true);
+    try {
+      const zip = new JSZip();
+      const folder = zip.folder("archidoc-export");
+      const extensions: Record<ArchiveDocument["format"], string> = {
+        "PDF/A": "pdf", PDF: "pdf", DOCX: "docx", XLSX: "xlsx", PNG: "png", JPG: "jpg", WEBP: "webp", EML: "eml", DWG: "dwg",
+      };
+      let binaries = 0;
+      let unavailable = 0;
+      for (const doc of selection) {
+        const manifest = [
+          "ARCHIDOC — FICHE D’ARCHIVE",
+          `Référence : ${doc.reference}`,
+          `Titre : ${doc.title}`,
+          `Type : ${doc.type}`,
+          `Service : ${doc.department}`,
+          `Date : ${fmtDate(doc.date)}`,
+          `Auteur : ${doc.author}`,
+          `Tiers : ${doc.party}`,
+          `Confidentialité : ${doc.confidentiality}`,
+          `Conservation : ${doc.retention}`,
+          `Version : ${doc.version}`,
+          `Empreinte SHA-256 : ${doc.hash}`,
+        ].join("\n");
+        if (doc.storagePath) {
+          try {
+            const url = await signedDownloadUrl(doc.storagePath);
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const blob = await response.blob();
+            folder?.file(`${doc.reference}.${extensions[doc.format]}`, blob);
+            folder?.file(`${doc.reference}-fiche.txt`, manifest);
+            binaries += 1;
+            continue;
+          } catch {
+            unavailable += 1;
+          }
+        }
+        folder?.file(`${doc.reference}-fiche.txt`, `${manifest}\n\nCopie de consultation : le binaire original n’est pas joint à cet export.`);
+      }
+      folder?.file("index-documents.csv", `\ufeff${documentToCSV(selection)}`);
+      folder?.file("lisez-moi.txt", "ArchiDoc — export documentaire\n\nLes fichiers originaux sont joints lorsqu’ils sont disponibles dans le stockage sécurisé.\nLes fiches .txt reprennent les métadonnées et l’empreinte SHA-256 de chaque document.\n");
+      const blob = await zip.generateAsync({ type: "blob" });
+      downloadBlob(blob, `archidoc-documents-${new Date().toISOString().slice(0, 10)}.zip`, "application/zip");
+      if (unavailable > 0) {
+        onToast("Archive ZIP téléchargée", `${binaries} fichier${binaries > 1 ? "s" : ""} original${binaries > 1 ? "aux" : ""} joint${binaries > 1 ? "s" : ""} ; ${unavailable} document${unavailable > 1 ? "s" : ""} exporté${unavailable > 1 ? "s" : ""} en fiche texte.`, "warning");
+      } else {
+        onToast("Archive ZIP téléchargée", `${selection.length} document${selection.length > 1 ? "s" : ""}, ${binaries} original${binaries > 1 ? "aux" : ""} et l’index des métadonnées ont été inclus.`, "success");
+      }
+    } catch {
+      onToast("Export impossible", "L’archive n’a pas pu être générée.", "error");
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -197,18 +271,23 @@ export default function DocumentsView({
         description="Recherchez dans le contenu OCR et les métadonnées, consultez les versions et suivez chaque document tout au long de son cycle de vie."
         actions={
           <>
+            {canManageTrash && (
+              <Button variant={trashOpen ? "subtle" : "secondary"} onClick={() => setTrashOpen((value) => !value)} aria-pressed={trashOpen}>
+                <Trash2 size={16} /> Corbeille {trash.length > 0 && <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] text-white">{trash.length}</span>}
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => exportList()}><Download size={16} /> Exporter</Button>
-            <Button variant="primary" onClick={onNewDocument}><UploadCloud size={16} /> Verser un document</Button>
+            <Button variant="primary" onClick={() => onNewDocument()}><UploadCloud size={16} /> Verser un document</Button>
           </>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { label: "Fonds documentaire", value: fmtNumber(12_847 + documents.length - 12), detail: "100 % indexés", icon: Archive, color: "indigo" },
-          { label: "Documents affichés", value: fmtNumber(filtered.length), detail: `${activeFilterCount} filtre${activeFilterCount > 1 ? "s" : " actif" + (activeFilterCount > 1 ? "s" : "")}`, icon: FileSearch, color: "sky" },
-          { label: "Archives intermédiaires", value: fmtNumber(3_428), detail: "Verrouillées", icon: LockKeyhole, color: "violet" },
-          { label: "Volume conservé", value: "2,4 To", detail: "Copie hors site à jour", icon: HardDrive, color: "emerald" },
+          { label: "Fonds documentaire", value: fmtNumber(demoData ? 12_847 + documents.length - INITIAL_DOCUMENTS.length : documents.length), detail: "100 % indexés", icon: Archive, color: "indigo" },
+          { label: "Documents affichés", value: fmtNumber(filtered.length), detail: activeFilterCount === 0 ? "Aucun filtre actif" : `${activeFilterCount} filtre${activeFilterCount > 1 ? "s" : ""} actif${activeFilterCount > 1 ? "s" : ""}`, icon: FileSearch, color: "sky" },
+          { label: "Archives intermédiaires", value: fmtNumber(demoData ? 3_428 + intermediateCount - initialIntermediateCount : intermediateCount), detail: "Verrouillées", icon: LockKeyhole, color: "violet" },
+          { label: "Volume conservé", value: demoData ? "2,4 To" : volumeLabel, detail: demoData ? "Copie hors site à jour" : "Volume des fichiers versés", icon: HardDrive, color: "emerald" },
         ].map((stat) => (
           <div key={stat.label} className="card flex items-center gap-3 p-4">
             <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.color === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.color === "sky" && "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300", stat.color === "violet" && "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300", stat.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300")}>
@@ -223,7 +302,40 @@ export default function DocumentsView({
         ))}
       </div>
 
-      <section className="card overflow-hidden">
+      {trashOpen && canManageTrash && (
+        <section className="card overflow-hidden">
+          <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:px-5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300"><Trash2 size={19} /></span>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Corbeille</h2>
+              <p className="mt-0.5 text-[11px] text-slate-400">Les documents sont restaurables pendant 30 jours. Les gels juridiques restent protégés.</p>
+            </div>
+            <Badge tone="slate">{trash.length} élément{trash.length > 1 ? "s" : ""}</Badge>
+          </div>
+          {trash.length === 0 ? (
+            <EmptyState icon={Trash2} title="La corbeille est vide" description="Les documents supprimés apparaîtront ici avant leur purge définitive." />
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {trash.map((doc) => (
+                <div key={doc.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-5">
+                  <DocumentIcon type={doc.type} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{doc.title}</p>
+                    <p className="mt-0.5 font-mono text-[9.5px] text-slate-400">{doc.reference} · {fmtDate(doc.date)} · {fmtBytes(doc.size)}</p>
+                  </div>
+                  {doc.legalHold && <Badge tone="red"><LockKeyhole size={10} /> Gel juridique</Badge>}
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="secondary" onClick={() => onRestoreDocument(doc)}><RotateCcw size={13} /> Restaurer</Button>
+                    <Button size="sm" variant="danger" disabled={doc.legalHold} title={doc.legalHold ? "Le gel juridique bloque la purge" : undefined} onClick={() => { if (window.confirm(`Supprimer définitivement ${doc.reference} ? Cette action est irréversible.`)) onPurgeDocument(doc); }}><Trash2 size={13} /> Purger</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className={cn("card overflow-hidden", trashOpen && canManageTrash && "hidden")}>
         <div className="border-b border-slate-100 p-4 dark:border-slate-800 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row">
             <div className="relative min-w-0 flex-1">
@@ -244,8 +356,8 @@ export default function DocumentsView({
               <Button variant="secondary" onClick={saveSearch} title="Enregistrer cette recherche"><Bookmark size={15} /><span className="hidden sm:inline">Enregistrer</span></Button>
               {savedAvailable && <Button variant="ghost" onClick={loadSavedSearch} title="Charger la recherche favorite"><Bookmark size={15} className="text-indigo-500" /><span className="hidden xl:inline">Favorite</span></Button>}
               <div className="hidden rounded-xl border border-slate-200 bg-slate-50 p-0.5 sm:flex dark:border-slate-700 dark:bg-slate-800">
-                <button type="button" onClick={() => setLayout("list")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "list" ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400")} aria-label="Vue liste"><LayoutList size={16} /></button>
-                <button type="button" onClick={() => setLayout("grid")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "grid" ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400")} aria-label="Vue grille"><Grid2X2 size={16} /></button>
+                <button type="button" onClick={() => setLayout("list")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "list" ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400")} aria-label="Vue liste" aria-pressed={layout === "list"}><LayoutList size={16} /></button>
+                <button type="button" onClick={() => setLayout("grid")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "grid" ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400")} aria-label="Vue grille" aria-pressed={layout === "grid"}><Grid2X2 size={16} /></button>
               </div>
             </div>
           </div>
@@ -283,8 +395,15 @@ export default function DocumentsView({
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-[11px] font-bold text-white">{selected.length}</span>
             <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">document{selected.length > 1 ? "s" : ""} sélectionné{selected.length > 1 ? "s" : ""}</span>
             <div className="ml-auto flex gap-2">
-              <Button size="sm" variant="secondary" onClick={downloadSelectionZip}><FileArchive size={14} /> Télécharger en ZIP</Button>
-              <Button size="sm" variant="secondary" onClick={() => { onToast("Partage sécurisé", "Un lien protégé par mot de passe peut être créé depuis la fiche de chaque document.", "info"); }}><Share2 size={14} /> Partager</Button>
+              <Button size="sm" variant="secondary" onClick={downloadSelectionZip} disabled={exporting}><FileArchive size={14} /> {exporting ? "Préparation du ZIP…" : "Télécharger en ZIP"}</Button>
+              <Button size="sm" variant="secondary" onClick={() => {
+                if (selected.length !== 1) {
+                  onToast("Partage multiple", "Sélectionnez un seul document pour ouvrir ses options de partage.", "info");
+                  return;
+                }
+                const doc = documents.find((item) => item.id === selected[0]);
+                if (doc) onShareDocument(doc);
+              }}><Share2 size={14} /> Partager</Button>
               <Button size="sm" variant="ghost" onClick={() => setSelected([])}><X size={14} /> Annuler</Button>
             </div>
           </div>
@@ -332,6 +451,7 @@ export default function DocumentsView({
                           <span className="min-w-0">
                             <span className="flex items-center gap-2">
                               <span className="truncate text-xs font-semibold text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{doc.title}</span>
+                              {doc.legalHold && <LockKeyhole size={11} className="shrink-0 text-rose-500" aria-label="Sous gel juridique" />}
                               {doc.ocr && <Sparkles size={11} className="shrink-0 text-indigo-400" aria-label="Texte OCR disponible" />}
                             </span>
                             <span className="mt-1 flex items-center gap-2">
@@ -355,13 +475,16 @@ export default function DocumentsView({
                           <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label="Télécharger"><Download size={15} /></button>
                           <button type="button" onClick={() => setMenuId(menuId === doc.id ? null : doc.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" aria-label="Plus d’actions"><MoreHorizontal size={16} /></button>
                           {menuId === doc.id && (
+                            <>
+                              <button type="button" className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuId(null)} aria-label="Fermer le menu" tabIndex={-1} />
                             <div className="absolute right-0 top-9 z-20 w-52 animate-dropdown-in rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-[#172033]">
                               <button type="button" onClick={() => { setMenuId(null); onShareDocument(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><Share2 size={14} /> Partager de façon sécurisée</button>
                               <button type="button" onClick={() => { setMenuId(null); onOpenDocument(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><History size={14} /> Historique des versions</button>
-                              <button type="button" onClick={() => { setMenuId(null); onToast("Gel juridique activé", `La destruction de ${doc.reference} est bloquée.`, "warning"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><LockKeyhole size={14} /> Appliquer un gel juridique</button>
+                              <button type="button" onClick={() => { setMenuId(null); onToggleLegalHold(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><LockKeyhole size={14} /> {doc.legalHold ? "Lever le gel juridique" : "Appliquer un gel juridique"}</button>
                               <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
-                              <button type="button" onClick={() => { setMenuId(null); onToast("Déplacement en corbeille", "Le document pourra être restauré pendant 30 jours.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"><Trash2 size={14} /> Mettre à la corbeille</button>
+                              <button type="button" disabled={doc.legalHold} onClick={() => { setMenuId(null); onMoveToTrash(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-rose-400 dark:hover:bg-rose-500/10"><Trash2 size={14} /> {doc.legalHold ? "Corbeille bloquée (gel)" : "Mettre à la corbeille"}</button>
                             </div>
+                            </>
                           )}
                         </div>
                       </td>
@@ -407,7 +530,9 @@ export default function DocumentsView({
             </p>
             <div className="flex items-center gap-1.5">
               <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800" aria-label="Page précédente"><ChevronLeft size={15} /></button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+              {paginationWindow(currentPage, totalPages).map((p, index) => p === "gap" ? (
+                <span key={`gap-${index}`} className="px-1 text-xs text-slate-400">…</span>
+              ) : (
                 <button key={p} type="button" onClick={() => setPage(p)} className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold", p === currentPage ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20" : "border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800")} aria-current={p === currentPage ? "page" : undefined}>{p}</button>
               ))}
               <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800" aria-label="Page suivante"><ChevronRight size={15} /></button>

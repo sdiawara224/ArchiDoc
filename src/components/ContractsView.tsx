@@ -11,7 +11,6 @@ import {
   Eye,
   FileSignature,
   FileText,
-  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
@@ -27,26 +26,31 @@ import {
   PageHeader,
   Select,
   downloadBlob,
+  paginationWindow,
 } from "@/components/ui";
 import {
   CONTRACT_CATEGORIES,
   DEPARTMENTS,
   cn,
+  daysUntil,
   deadlineLabel,
   deadlineTone,
   fmtDayMonth,
   fmtMoney,
+  nextContractMilestone,
   parseDate,
   type Contract,
   type ContractCategory,
   type ContractStatus,
   type Department,
 } from "@/lib/archidoc";
+import { loadAlertRules } from "@/lib/alert-rules";
 
 interface ContractsViewProps {
   contracts: Contract[];
   onOpenContract: (contract: Contract) => void;
   onNewContract: () => void;
+  onCreateAlert: (contract: Contract) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
@@ -59,7 +63,7 @@ const tabs: { id: "all" | "active" | "renew" | "progress" | "closed"; label: str
   { id: "closed", label: "Clôturés" },
 ];
 
-export default function ContractsView({ contracts, onOpenContract, onNewContract, onToast }: ContractsViewProps) {
+export default function ContractsView({ contracts, onOpenContract, onNewContract, onCreateAlert, onToast }: ContractsViewProps) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<typeof tabs[number]["id"]>("all");
   const [category, setCategory] = useState<ContractCategory | "all">("all");
@@ -75,6 +79,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
     progress: contracts.filter((c) => ["Brouillon", "En validation", "En attente de signature"].includes(c.status)).length,
     closed: contracts.filter((c) => ["Expiré", "Résilié", "Archivé"].includes(c.status)).length,
   }), [contracts]);
+  const alertDelays = loadAlertRules().delays;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("fr");
@@ -96,6 +101,10 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
   const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const totalCommitted = contracts.filter((c) => ["Actif", "À renouveler"].includes(c.status)).reduce((sum, c) => sum + c.amount, 0);
   const urgentCount = contracts.filter((c) => c.status === "À renouveler").length;
+  const overdueNotices = contracts.filter((contract) => {
+    if (["Expiré", "Résilié", "Archivé", "Brouillon"].includes(contract.status)) return false;
+    return daysUntil(contract.noticeDeadline) < 0;
+  }).length;
 
   const reset = () => {
     setQuery("");
@@ -133,7 +142,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
           { label: "Contrats actifs", value: String(counts.active), sub: `${contracts.length} fiches dans le registre`, icon: FileSignature, tone: "emerald" },
           { label: "À renouveler", value: String(urgentCount), sub: "Décision requise", icon: RefreshCw, tone: "amber" },
           { label: "Engagements actifs", value: fmtMoney(totalCommitted, "GNF", true), sub: "Tous services confondus", icon: CircleDollarSign, tone: "indigo" },
-          { label: "Préavis dépassés", value: "3", sub: "Escalade en cours", icon: ShieldAlert, tone: "rose" },
+          { label: "Préavis dépassés", value: String(overdueNotices), sub: overdueNotices > 0 ? "Escalade en cours" : "Aucun retard", icon: ShieldAlert, tone: "rose" },
         ].map((item) => (
           <div key={item.label} className="card flex items-center gap-3 p-4">
             <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", item.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", item.tone === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", item.tone === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", item.tone === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300")}>
@@ -152,8 +161,8 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
         <div className="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50 to-orange-50/60 p-4 dark:border-amber-500/20 dark:from-amber-500/[0.08] dark:to-orange-500/[0.04] sm:flex-row sm:items-center">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300"><AlertTriangle size={19} /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-bold text-amber-900 dark:text-amber-200">{urgentCount} contrats demandent une décision de renouvellement</p>
-            <p className="mt-0.5 text-[11px] text-amber-700/80 dark:text-amber-300/70">Les alertes sont envoyées à 90, 60, 30 et 7 jours. Les préavis dépassés sont escaladés au responsable.</p>
+            <p className="text-[13px] font-bold text-amber-900 dark:text-amber-200">{urgentCount} contrat{urgentCount > 1 ? "s" : ""} demande{urgentCount > 1 ? "nt" : ""} une décision de renouvellement</p>
+            <p className="mt-0.5 text-[11px] text-amber-700/80 dark:text-amber-300/70">Rappels configurés à {alertDelays.map((days) => `J-${days}`).join(", ")} avant la date limite de préavis.</p>
           </div>
           <Button size="sm" variant="secondary" onClick={() => { setTab("renew"); setPage(1); }} className="border-amber-200 bg-white/80 dark:border-amber-500/20 dark:bg-slate-800">Voir les contrats <ArrowRight size={14} /></Button>
         </div>
@@ -232,9 +241,9 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {pageItems.map((contract) => {
-                  const noticeFirst = parseDate(contract.noticeDeadline) <= parseDate(contract.endDate);
-                  const nextDate = noticeFirst ? contract.noticeDeadline : contract.endDate;
-                  const nextLabel = noticeFirst ? "Préavis" : "Fin";
+                  const milestone = nextContractMilestone(contract);
+                  const nextDate = milestone.date;
+                  const nextLabel = milestone.kind === "Préavis" ? "Préavis" : "Fin";
                   const tone = deadlineTone(nextDate);
                   return (
                     <tr key={contract.id} className="group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/30">
@@ -275,8 +284,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
                       <td className="px-5 py-4 text-right sm:px-6">
                         <div className="flex items-center justify-end gap-1">
                           <button type="button" onClick={() => onOpenContract(contract)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label="Consulter le contrat"><Eye size={15} /></button>
-                          <button type="button" onClick={() => onToast("Alerte créée", `Une alerte personnalisée sera associée à ${contract.reference}.`, "success")} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label="Créer une alerte"><CalendarClock size={15} /></button>
-                          <button type="button" onClick={() => onOpenContract(contract)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" aria-label="Plus d’actions"><MoreHorizontal size={16} /></button>
+                          <button type="button" onClick={() => onCreateAlert(contract)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label={`Créer une alerte pour ${contract.title}`}><CalendarClock size={15} /></button>
                         </div>
                       </td>
                     </tr>
@@ -292,7 +300,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
             <p className="text-[11px] text-slate-400">Affichage de <span className="font-semibold text-slate-600 dark:text-slate-300">{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)}</span> sur <span className="font-semibold text-slate-600 dark:text-slate-300">{filtered.length}</span> contrats</p>
             <div className="flex items-center gap-1.5">
               <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 disabled:opacity-40 dark:border-slate-700"><ChevronLeft size={15} /></button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => <button key={p} type="button" onClick={() => setPage(p)} className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold", p === currentPage ? "bg-indigo-600 text-white" : "border border-slate-200 text-slate-500 dark:border-slate-700")}>{p}</button>)}
+              {paginationWindow(currentPage, totalPages).map((p, index) => p === "gap" ? <span key={`gap-${index}`} className="px-1 text-xs text-slate-400">…</span> : <button key={p} type="button" onClick={() => setPage(p)} className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold", p === currentPage ? "bg-indigo-600 text-white" : "border border-slate-200 text-slate-500 dark:border-slate-700")} aria-current={p === currentPage ? "page" : undefined}>{p}</button>)}
               <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 disabled:opacity-40 dark:border-slate-700"><ChevronRight size={15} /></button>
             </div>
           </div>

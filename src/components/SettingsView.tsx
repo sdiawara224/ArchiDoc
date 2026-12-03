@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Archive,
   BellRing,
@@ -25,11 +25,55 @@ import { Badge, Button, Checkbox, Field, Input, PageHeader, Select, Toggle } fro
 import { cn } from "@/lib/archidoc";
 
 interface SettingsViewProps {
+  backendActive: boolean;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
   onResetData: () => void;
 }
 
 type SettingsTab = "general" | "security" | "archive" | "notifications" | "integrations" | "backup";
+
+const DEFAULT_SETTINGS = {
+  organization: "Entreprise",
+  workspace: "entreprise-conakry",
+  country: "Guinée",
+  city: "Conakry",
+  language: "fr",
+  timezone: "Africa/Conakry",
+  currency: "GNF",
+  numbering: "[SERV]-[TYPE]-[ANNÉE]-[SÉQ]",
+  twoFactor: true,
+  passwordPolicy: "strong",
+  scanQuality: "300",
+  trashRetention: "30",
+  escalationDelay: "5",
+  escalationTarget: "manager",
+  sso: true,
+  sessionTimeout: "30",
+  ocr: true,
+  pdfa: true,
+  duplicates: true,
+  barcode: true,
+  mobile: true,
+  emailAlerts: true,
+  smsAlerts: false,
+  whatsappAlerts: false,
+  digest: true,
+  backup: true,
+  offsite: true,
+  legalHold: true,
+  french: true,
+  english: true,
+};
+
+function loadSettings(): typeof DEFAULT_SETTINGS {
+  try {
+    const saved = JSON.parse(localStorage.getItem("archidoc-settings") ?? "null") as Partial<typeof DEFAULT_SETTINGS> | null;
+    if (saved && typeof saved === "object") return { ...DEFAULT_SETTINGS, ...saved };
+  } catch {
+    // stockage indisponible ou JSON invalide
+  }
+  return DEFAULT_SETTINGS;
+}
 
 const tabs: { id: SettingsTab; label: string; icon: typeof Settings2; description: string }[] = [
   { id: "general", label: "Général", icon: Building2, description: "Organisation et préférences" },
@@ -40,36 +84,57 @@ const tabs: { id: SettingsTab; label: string; icon: typeof Settings2; descriptio
   { id: "backup", label: "Sauvegarde & reprise", icon: DatabaseBackup, description: "PRA et restauration" },
 ];
 
-export default function SettingsView({ onToast, onResetData }: SettingsViewProps) {
+export default function SettingsView({ backendActive, onToast, onResetData }: SettingsViewProps) {
   const [tab, setTab] = useState<SettingsTab>("general");
-  const [settings, setSettings] = useState({
-    twoFactor: true,
-    sso: true,
-    sessionTimeout: "30",
-    ocr: true,
-    pdfa: true,
-    duplicates: true,
-    barcode: true,
-    mobile: true,
-    emailAlerts: true,
-    smsAlerts: false,
-    whatsappAlerts: false,
-    digest: true,
-    backup: true,
-    offsite: true,
-    legalHold: true,
-    french: true,
-    english: true,
+  const [settings, setSettings] = useState(loadSettings);
+  const [logo, setLogo] = useState(() => {
+    try { return localStorage.getItem("archidoc-logo") ?? ""; } catch { return ""; }
   });
+  const logoInputRef = useRef<HTMLInputElement>(null);
   const set = (key: keyof typeof settings, value: boolean | string) => setSettings((prev) => ({ ...prev, [key]: value }));
 
   const save = () => {
     try {
       localStorage.setItem("archidoc-settings", JSON.stringify(settings));
-      onToast("Paramètres enregistrés", "La configuration a été appliquée à votre espace.", "success");
+      window.dispatchEvent(new Event("archidoc-branding-changed"));
+      onToast("Paramètres enregistrés", backendActive ? "Les préférences locales ont été conservées. Les politiques Supabase doivent être configurées séparément." : "La configuration de démonstration a été conservée dans ce navigateur.", "success");
     } catch {
       onToast("Enregistrement impossible", "Le stockage local n’est pas disponible.", "error");
     }
+  };
+
+  const uploadLogo = (file: File | null) => {
+    if (!file) return;
+    if (!["image/png", "image/svg+xml", "image/jpeg", "image/webp"].includes(file.type)) {
+      onToast("Format non pris en charge", "Utilisez une image PNG, SVG, JPEG ou WebP.", "error");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      onToast("Logo trop volumineux", "La taille maximale est de 2 Mo.", "error");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      if (!result) return;
+      try {
+        localStorage.setItem("archidoc-logo", result);
+        setLogo(result);
+        window.dispatchEvent(new Event("archidoc-branding-changed"));
+        onToast("Logo mis à jour", "L’image est conservée dans ce navigateur.", "success");
+      } catch {
+        onToast("Enregistrement impossible", "Le stockage local est saturé ou indisponible.", "error");
+      }
+    };
+    reader.onerror = () => onToast("Lecture impossible", "Le fichier image n’a pas pu être lu.", "error");
+    reader.readAsDataURL(file);
+  };
+
+  const removeLogo = () => {
+    try { localStorage.removeItem("archidoc-logo"); } catch { /* stockage indisponible */ }
+    setLogo("");
+    window.dispatchEvent(new Event("archidoc-branding-changed"));
+    onToast("Logo retiré", "Le monogramme par défaut est de nouveau affiché.", "info");
   };
 
   return (
@@ -80,6 +145,13 @@ export default function SettingsView({ onToast, onResetData }: SettingsViewProps
         description="Configurez la sécurité, la capture, la conservation, les alertes et les connexions de votre plateforme."
         actions={<Button variant="primary" onClick={save}><Save size={16} /> Enregistrer les modifications</Button>}
       />
+
+      {backendActive && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/70 bg-amber-50/60 p-4 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/[0.06] dark:text-amber-200">
+          <ShieldCheck size={16} className="mt-0.5 shrink-0" />
+          <p>Les préférences de cette page sont locales au navigateur. Les politiques 2FA, SSO, sauvegarde et connecteurs doivent être appliquées dans Supabase ou votre infrastructure.</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
         <nav className="card h-fit overflow-hidden p-2" aria-label="Sections des paramètres">
@@ -99,18 +171,23 @@ export default function SettingsView({ onToast, onResetData }: SettingsViewProps
               <div className="border-b border-slate-100 p-5 dark:border-slate-800 sm:px-6"><h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">Organisation & préférences</h2><p className="mt-0.5 text-[11px] text-slate-400">Informations utilisées dans les en-têtes, rapports et exports.</p></div>
               <div className="space-y-5 p-5 sm:p-6">
                 <div className="flex items-center gap-4 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/50">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-lg font-black text-white shadow-lg shadow-indigo-500/20">EN</span>
-                  <div><p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Logo de l’organisation</p><p className="mt-0.5 text-[10.5px] text-slate-400">PNG ou SVG · 512 × 512 px recommandé</p><Button size="sm" variant="secondary" className="mt-2" onClick={() => onToast("Logo", "Le sélecteur de fichier a été ouvert.", "info")}><UploadCloud size={13} /> Remplacer le logo</Button></div>
+                  {logo ? <img src={logo} alt="Logo de l’organisation" className="h-14 w-14 rounded-2xl bg-white object-contain p-1 shadow-lg shadow-indigo-500/10" /> : <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-lg font-black text-white shadow-lg shadow-indigo-500/20">EN</span>}
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Logo de l’organisation</p>
+                    <p className="mt-0.5 text-[10.5px] text-slate-400">PNG, SVG, JPEG ou WebP · 2 Mo maximum</p>
+                    <input ref={logoInputRef} type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" className="hidden" onChange={(e) => { uploadLogo(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                    <div className="mt-2 flex gap-2"><Button size="sm" variant="secondary" onClick={() => logoInputRef.current?.click()}><UploadCloud size={13} /> {logo ? "Remplacer" : "Ajouter le logo"}</Button>{logo && <Button size="sm" variant="ghost" onClick={removeLogo}>Retirer</Button>}</div>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label="Nom de l’organisation" required><Input defaultValue="Entreprise" /></Field>
-                  <Field label="Identifiant de l’espace"><Input defaultValue="entreprise-conakry" /></Field>
-                  <Field label="Pays"><Input defaultValue="Guinée" /></Field>
-                  <Field label="Ville"><Input defaultValue="Conakry" /></Field>
-                  <Field label="Langue de l’interface"><Select defaultValue="fr"><option value="fr">Français</option><option value="en">English</option></Select></Field>
-                  <Field label="Fuseau horaire"><Select defaultValue="Africa/Conakry"><option value="Africa/Conakry">Africa/Conakry (GMT)</option><option value="Africa/Abidjan">Africa/Abidjan (GMT)</option><option value="Europe/Paris">Europe/Paris</option></Select></Field>
-                  <Field label="Devise principale"><Select defaultValue="GNF"><option value="GNF">Franc guinéen (GNF)</option><option value="EUR">Euro (EUR)</option><option value="USD">Dollar US (USD)</option></Select></Field>
-                  <Field label="Format de numérotation"><Input defaultValue="[SERV]-[TYPE]-[ANNÉE]-[SÉQ]" className="font-mono" /><p className="mt-1.5 font-mono text-[10px] text-indigo-500">Exemple : JUR-CTR-2026-0001</p></Field>
+                  <Field label="Nom de l’organisation" required><Input value={settings.organization} onChange={(e) => set("organization", e.target.value)} /></Field>
+                  <Field label="Identifiant de l’espace"><Input value={settings.workspace} onChange={(e) => set("workspace", e.target.value)} /></Field>
+                  <Field label="Pays"><Input value={settings.country} onChange={(e) => set("country", e.target.value)} /></Field>
+                  <Field label="Ville"><Input value={settings.city} onChange={(e) => set("city", e.target.value)} /></Field>
+                  <Field label="Langue de l’interface"><Select value={settings.language} onChange={(e) => set("language", e.target.value)}><option value="fr">Français</option><option value="en">English</option></Select></Field>
+                  <Field label="Fuseau horaire"><Select value={settings.timezone} onChange={(e) => set("timezone", e.target.value)}><option value="Africa/Conakry">Africa/Conakry (GMT)</option><option value="Africa/Abidjan">Africa/Abidjan (GMT)</option><option value="Europe/Paris">Europe/Paris</option></Select></Field>
+                  <Field label="Devise principale"><Select value={settings.currency} onChange={(e) => set("currency", e.target.value)}><option value="GNF">Franc guinéen (GNF)</option><option value="EUR">Euro (EUR)</option><option value="USD">Dollar US (USD)</option></Select></Field>
+                  <Field label="Format de numérotation"><Input value={settings.numbering} onChange={(e) => set("numbering", e.target.value)} className="font-mono" /><p className="mt-1.5 font-mono text-[10px] text-indigo-500">Exemple : JUR-CTR-{new Date().getFullYear()}-0001</p></Field>
                 </div>
               </div>
             </div>
@@ -121,7 +198,7 @@ export default function SettingsView({ onToast, onResetData }: SettingsViewProps
               <div className="border-b border-slate-100 p-5 dark:border-slate-800 sm:px-6"><h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">Sécurité & contrôle d’accès</h2><p className="mt-0.5 text-[11px] text-slate-400">Authentification, sessions et principe du moindre privilège.</p></div>
               <div className="space-y-5 p-5 sm:p-6">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {[{ icon: ShieldCheck, label: "Connexions 2FA", value: "98 %" }, { icon: LockKeyhole, label: "Sessions actives", value: "24" }, { icon: Fingerprint, label: "Empreintes valides", value: "100 %" }].map((s) => <div key={s.label} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/50"><s.icon size={18} className="text-emerald-500" /><div><p className="text-sm font-bold text-slate-800 dark:text-slate-100">{s.value}</p><p className="text-[9.5px] text-slate-400">{s.label}</p></div></div>)}
+                  {[{ icon: ShieldCheck, label: "Connexions 2FA", value: "—" }, { icon: LockKeyhole, label: "Sessions actives", value: "—" }, { icon: Fingerprint, label: "Empreintes valides", value: "—" }].map((s) => <div key={s.label} className="flex items-center gap-3 rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/50"><s.icon size={18} className="text-emerald-500" /><div><p className="text-sm font-bold text-slate-800 dark:text-slate-100">{s.value}</p><p className="text-[9.5px] text-slate-400">{s.label}</p></div></div>)}
                 </div>
                 <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 px-4 dark:divide-slate-800 dark:border-slate-700">
                   <Toggle checked={settings.twoFactor} onChange={(v) => set("twoFactor", v)} label="Authentification à deux facteurs obligatoire" description="Application d’authentification ou SMS pour tous les utilisateurs" />
@@ -130,9 +207,9 @@ export default function SettingsView({ onToast, onResetData }: SettingsViewProps
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Expiration de session" hint="Déconnexion après inactivité"><Select value={settings.sessionTimeout} onChange={(e) => set("sessionTimeout", e.target.value)}><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 heure</option><option value="240">4 heures</option></Select></Field>
-                  <Field label="Niveau minimal de mot de passe"><Select defaultValue="strong"><option value="strong">Fort · 12 caractères minimum</option><option value="very-strong">Très fort · 16 caractères minimum</option></Select></Field>
+                  <Field label="Niveau minimal de mot de passe"><Select value={settings.passwordPolicy} onChange={(e) => set("passwordPolicy", e.target.value)}><option value="strong">Fort · 12 caractères minimum</option><option value="very-strong">Très fort · 16 caractères minimum</option></Select></Field>
                 </div>
-                <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/50 p-4 dark:border-emerald-500/20 dark:bg-emerald-500/[0.05]"><div className="flex items-start gap-3"><ShieldCheck size={19} className="shrink-0 text-emerald-600 dark:text-emerald-400" /><div><p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Chiffrement actif</p><p className="mt-1 text-[11px] leading-relaxed text-emerald-700/75 dark:text-emerald-300/65">TLS 1.3 en transit · AES-256 au repos · clés renouvelées automatiquement tous les 90 jours.</p></div></div></div>
+                <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/50 p-4 dark:border-emerald-500/20 dark:bg-emerald-500/[0.05]"><div className="flex items-start gap-3"><ShieldCheck size={19} className="shrink-0 text-emerald-600 dark:text-emerald-400" /><div><p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Chiffrement de la plateforme</p><p className="mt-1 text-[11px] leading-relaxed text-emerald-700/75 dark:text-emerald-300/65">Les protocoles de chiffrement et la rotation des clés doivent être vérifiés auprès de l’hébergeur.</p></div></div></div>
               </div>
             </div>
           )}
@@ -149,10 +226,10 @@ export default function SettingsView({ onToast, onResetData }: SettingsViewProps
                   <Toggle checked={settings.mobile} onChange={(v) => set("mobile", v)} label="Dépôt depuis mobile" description="Capture photo, recadrage et envoi avec reprise sur connexion faible" />
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label="Langues OCR"><div className="space-y-1 rounded-xl border border-slate-200 p-2 dark:border-slate-700"><Checkbox checked={settings.french} onChange={(v) => set("french", v)} label="Français" description="Modèle fra · prioritaire" /><Checkbox checked={settings.english} onChange={(v) => set("english", v)} label="Anglais" description="Modèle eng" /></div></Field>
-                  <div className="space-y-4"><Field label="Qualité de numérisation"><Select defaultValue="300"><option value="200">200 DPI · Rapide</option><option value="300">300 DPI · Recommandé</option><option value="400">400 DPI · Haute qualité</option></Select></Field><Field label="Durée de la corbeille" hint="Hors archives intermédiaires verrouillées"><Select defaultValue="30"><option value="30">30 jours</option><option value="60">60 jours</option></Select></Field></div>
+                  <div><span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Langues OCR</span><div className="space-y-1 rounded-xl border border-slate-200 p-2 dark:border-slate-700"><Checkbox checked={settings.french} onChange={(v) => set("french", v)} label="Français" description="Modèle fra · prioritaire" /><Checkbox checked={settings.english} onChange={(v) => set("english", v)} label="Anglais" description="Modèle eng" /></div></div>
+                  <div className="space-y-4"><Field label="Qualité de numérisation"><Select value={settings.scanQuality} onChange={(e) => set("scanQuality", e.target.value)}><option value="200">200 DPI · Rapide</option><option value="300">300 DPI · Recommandé</option><option value="400">400 DPI · Haute qualité</option></Select></Field><Field label="Durée de la corbeille" hint="Hors archives intermédiaires verrouillées"><Select value={settings.trashRetention} onChange={(e) => set("trashRetention", e.target.value)}><option value="30">30 jours</option><option value="60">60 jours</option></Select></Field></div>
                 </div>
-                <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/50"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><HardDrive size={19} /></span><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Stockage objet compatible S3</p><p className="mt-0.5 text-[10.5px] text-slate-400">2,4 To utilisés sur 3,5 To · Chiffrement au repos</p><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full w-[68%] rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" /></div></div><Badge tone="green" dot>Connecté</Badge></div>
+                <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/50"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><HardDrive size={19} /></span><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Stockage objet compatible S3</p><p className="mt-0.5 text-[10.5px] text-slate-400">La supervision de capacité et de réplication n’est pas connectée.</p></div><Badge tone="amber" dot>À connecter</Badge></div>
               </div>
             </div>
           )}
@@ -168,8 +245,8 @@ export default function SettingsView({ onToast, onResetData }: SettingsViewProps
                   <Toggle checked={settings.whatsappAlerts} onChange={(v) => set("whatsappAlerts", v)} label="Notifications WhatsApp" description="Option via un fournisseur agréé" />
                   <Toggle checked={settings.digest} onChange={(v) => set("digest", v)} label="Résumé quotidien" description="Un récapitulatif des échéances chaque matin à 07:30" />
                 </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><Field label="Délai avant escalade"><Select defaultValue="5"><option value="3">3 jours</option><option value="5">5 jours</option><option value="7">7 jours</option></Select></Field><Field label="Destinataire de l’escalade"><Select defaultValue="manager"><option value="manager">Responsable de service</option><option value="director">Direction générale</option></Select></Field></div>
-                <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/50"><Mail size={18} className="text-indigo-500" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Adresse d’envoi</p><p className="mt-0.5 font-mono text-[10.5px] text-slate-400">no-reply@entreprise.gn</p></div><Badge tone="green">Vérifiée</Badge></div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><Field label="Délai avant escalade"><Select value={settings.escalationDelay} onChange={(e) => set("escalationDelay", e.target.value)}><option value="3">3 jours</option><option value="5">5 jours</option><option value="7">7 jours</option></Select></Field><Field label="Destinataire de l’escalade"><Select value={settings.escalationTarget} onChange={(e) => set("escalationTarget", e.target.value)}><option value="manager">Responsable de service</option><option value="director">Direction générale</option></Select></Field></div>
+                <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/50"><Mail size={18} className="text-indigo-500" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Adresse d’envoi</p><p className="mt-0.5 font-mono text-[10.5px] text-slate-400">no-reply@entreprise.gn</p></div><Badge tone="amber">À configurer</Badge></div>
               </div>
             </div>
           )}
@@ -179,19 +256,19 @@ export default function SettingsView({ onToast, onResetData }: SettingsViewProps
               <div className="border-b border-slate-100 p-5 dark:border-slate-800 sm:px-6"><h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">Intégrations & API</h2><p className="mt-0.5 text-[11px] text-slate-400">Connectez l’annuaire, la messagerie, la signature électronique et les systèmes métier.</p></div>
               <div className="space-y-3 p-5 sm:p-6">
                 {[
-                  { name: "Annuaire d’entreprise", description: "Active Directory / LDAP · synchronisation des comptes", icon: UsersIcon, status: "Connecté", detail: "Dernière synchro il y a 8 min" },
-                  { name: "Messagerie", description: "Microsoft 365 / Google Workspace · capture des e-mails", icon: Mail, status: "Connecté", detail: "Capture depuis la messagerie" },
-                  { name: "Signature électronique", description: "Prestataire de signature · certificats et preuves", icon: FileCheck2, status: "À configurer", detail: "P2 · API REST" },
-                  { name: "ERP & comptabilité", description: "Tiers, factures et pièces justificatives · interface seule", icon: Link2, status: "Connecté", detail: "Hors périmètre métier" },
-                  { name: "API ArchiDoc", description: "API REST documentée · webhooks et jetons d’accès", icon: Webhook, status: "Active", detail: "Version 1.0 · OpenAPI" },
+                  { name: "Annuaire d’entreprise", description: "Active Directory / LDAP · synchronisation des comptes", icon: UsersIcon, status: "À connecter", detail: "Connecteur LDAP/AD requis" },
+                  { name: "Messagerie", description: "Microsoft 365 / Google Workspace · capture des e-mails", icon: Mail, status: "À connecter", detail: "Connecteur de messagerie requis" },
+                  { name: "Signature électronique", description: "Prestataire de signature · certificats et preuves", icon: FileCheck2, status: "À connecter", detail: "Prestataire et certificats à configurer" },
+                  { name: "ERP & comptabilité", description: "Tiers, factures et pièces justificatives · interface seule", icon: Link2, status: "À connecter", detail: "Interface métier à définir" },
+                  { name: "API ArchiDoc", description: "API REST documentée · webhooks et jetons d’accès", icon: Webhook, status: "À déployer", detail: "Aucun point d’accès public vérifié" },
                 ].map((integration) => (
                   <div key={integration.name} className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700 sm:flex-row sm:items-center">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><integration.icon size={19} /></span>
-                    <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{integration.name}</p><Badge tone={integration.status === "À configurer" ? "amber" : "green"} className="px-2 py-0.5 text-[9px]">{integration.status}</Badge></div><p className="mt-1 text-[10.5px] text-slate-400">{integration.description}</p><p className="mt-0.5 text-[9.5px] text-slate-400">{integration.detail}</p></div>
-                    <Button size="sm" variant="secondary" onClick={() => onToast(integration.name, integration.status === "À configurer" ? "L’assistant de configuration a été ouvert." : "Les paramètres de connexion sont disponibles.", "info")}>Configurer</Button>
+                    <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{integration.name}</p><Badge tone="amber" className="px-2 py-0.5 text-[9px]">{integration.status}</Badge></div><p className="mt-1 text-[10.5px] text-slate-400">{integration.description}</p><p className="mt-0.5 text-[9.5px] text-slate-400">{integration.detail}</p></div>
+                    <Button size="sm" variant="secondary" onClick={() => onToast(integration.name, "Ce connecteur reste à raccorder à votre système d’information.", "info")}>Configurer</Button>
                   </div>
                 ))}
-                <div className="rounded-2xl bg-slate-950 p-4 font-mono text-[10px] text-slate-300"><div className="flex items-center justify-between"><span className="text-slate-500">Point d’accès API</span><Badge tone="green">v1.0</Badge></div><p className="mt-2 break-all text-indigo-300">https://api.archidoc.entreprise.gn/v1</p><p className="mt-2 text-slate-500">Authorization: Bearer ••••••••••••••••</p></div>
+                <div className="rounded-2xl bg-slate-950 p-4 font-mono text-[10px] text-slate-300"><div className="flex items-center justify-between"><span className="text-slate-500">Point d’accès API</span><Badge tone="amber">Non déployée</Badge></div><p className="mt-2 text-slate-400">L’URL et les jetons seront définis après le déploiement de l’API.</p></div>
               </div>
             </div>
           )}
@@ -201,19 +278,18 @@ export default function SettingsView({ onToast, onResetData }: SettingsViewProps
               <div className="border-b border-slate-100 p-5 dark:border-slate-800 sm:px-6"><h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">Sauvegarde & plan de reprise</h2><p className="mt-0.5 text-[11px] text-slate-400">Objectifs : perte de données maximale de 24 h et reprise sous 8 h.</p></div>
               <div className="space-y-5 p-5 sm:p-6">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {[{ label: "Dernière sauvegarde", value: "02:00", detail: "Aujourd’hui · Réussie", icon: CheckCircle2, color: "emerald" }, { label: "Perte maximale (RPO)", value: "24 h", detail: "Copie hors site", icon: DatabaseBackup, color: "indigo" }, { label: "Reprise cible (RTO)", value: "8 h", detail: "Test semestriel", icon: RefreshCw, color: "violet" }].map((s) => <div key={s.label} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700"><s.icon size={19} className={s.color === "emerald" ? "text-emerald-500" : s.color === "indigo" ? "text-indigo-500" : "text-violet-500"} /><p className="mt-3 font-display text-xl font-bold text-slate-900 dark:text-white">{s.value}</p><p className="mt-0.5 text-[10.5px] font-medium text-slate-600 dark:text-slate-300">{s.label}</p><p className="mt-0.5 text-[9.5px] text-slate-400">{s.detail}</p></div>)}
+                  {[{ label: "Dernière sauvegarde", value: "—", detail: "Non supervisée", icon: CheckCircle2, color: "emerald" }, { label: "Perte maximale (RPO)", value: "24 h", detail: "Objectif à valider", icon: DatabaseBackup, color: "indigo" }, { label: "Reprise cible (RTO)", value: "8 h", detail: "Objectif à valider", icon: RefreshCw, color: "violet" }].map((s) => <div key={s.label} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700"><s.icon size={19} className={s.color === "emerald" ? "text-emerald-500" : s.color === "indigo" ? "text-indigo-500" : "text-violet-500"} /><p className="mt-3 font-display text-xl font-bold text-slate-900 dark:text-white">{s.value}</p><p className="mt-0.5 text-[10.5px] font-medium text-slate-600 dark:text-slate-300">{s.label}</p><p className="mt-0.5 text-[9.5px] text-slate-400">{s.detail}</p></div>)}
                 </div>
                 <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 px-4 dark:divide-slate-800 dark:border-slate-700">
-                  <Toggle checked={settings.backup} onChange={(v) => set("backup", v)} label="Sauvegarde quotidienne automatique" description="Tous les jours à 02:00 · conservation de 30 points de restauration" />
-                  <Toggle checked={settings.offsite} onChange={(v) => set("offsite", v)} label="Copie chiffrée hors site" description="Réplication géographique dans un second centre de données" />
+                  <Toggle checked={settings.backup} onChange={(v) => set("backup", v)} label="Sauvegarde quotidienne automatique" description="Préférence de configuration · aucun ordonnanceur connecté" />
+                  <Toggle checked={settings.offsite} onChange={(v) => set("offsite", v)} label="Copie chiffrée hors site" description="Préférence de configuration · stockage externe requis" />
                 </div>
-                <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700">
+                <p className="rounded-xl bg-amber-50/70 px-3.5 py-2.5 text-[10.5px] leading-relaxed text-amber-700 dark:bg-amber-500/[0.07] dark:text-amber-300">Ces réglages ne déclenchent aucune sauvegarde tant qu’un stockage externe et un superviseur ne sont pas connectés.</p>
+                <div className="overflow-hidden rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
                   <div className="border-b border-slate-100 bg-slate-50/70 px-4 py-3 text-xs font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-200">Historique des sauvegardes</div>
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {[{ date: "Aujourd’hui · 02:00", size: "2,4 To", type: "Complète" }, { date: "Hier · 02:00", size: "18,2 Go", type: "Incrémentielle" }, { date: "Il y a 2 jours · 02:00", size: "21,7 Go", type: "Incrémentielle" }].map((backup) => <div key={backup.date} className="flex items-center gap-3 px-4 py-3"><CheckCircle2 size={15} className="text-emerald-500" /><div className="min-w-0 flex-1"><p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">{backup.date}</p><p className="text-[9.5px] text-slate-400">{backup.type} · {backup.size}</p></div><Badge tone="green" className="px-2 py-0.5 text-[9px]">Réussie</Badge></div>)}
-                  </div>
+                  <p className="px-4 py-6 text-center text-[11px] text-slate-400">Aucune sauvegarde externalisée n’a encore été vérifiée.</p>
                 </div>
-                <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 dark:border-indigo-500/15 dark:bg-indigo-500/[0.05] sm:flex-row sm:items-center"><Server size={20} className="shrink-0 text-indigo-500" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">Test de restauration semestriel</p><p className="mt-0.5 text-[10.5px] text-indigo-700/70 dark:text-indigo-300/60">Dernier test réussi il y a 38 jours · Prochain test dans 5 mois</p></div><Button size="sm" variant="secondary" onClick={() => onToast("Test de restauration", "La restauration de contrôle a été planifiée dans un environnement isolé.", "info")}><RefreshCw size={14} /> Planifier un test</Button></div>
+                <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 dark:border-indigo-500/15 dark:bg-indigo-500/[0.05] sm:flex-row sm:items-center"><Server size={20} className="shrink-0 text-indigo-500" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">Test de restauration</p><p className="mt-0.5 text-[10.5px] text-indigo-700/70 dark:text-indigo-300/60">Aucun test de restauration externalisé n’a encore été vérifié.</p></div><Button size="sm" variant="secondary" onClick={() => onToast("Test de restauration", "La planification nécessite un superviseur de sauvegarde connecté.", "info")}><RefreshCw size={14} /> Planifier un test</Button></div>
               </div>
             </div>
           )}

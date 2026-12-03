@@ -33,12 +33,15 @@ import {
 import {
   CURRENT_USER,
   INITIAL_ALERTS,
+  buildAutomaticAlerts,
+  isAutomaticAlert,
   INITIAL_AUDIT,
   INITIAL_CONTRACTS,
   INITIAL_DOCUMENTS,
   ROLE_LABELS,
   fmtBytes,
   fmtDate,
+  nextContractMilestone,
   type AlertItem,
   type ArchiveDocument,
   type AuditEntry,
@@ -47,18 +50,27 @@ import {
 } from "@/lib/archidoc";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { uid } from "@/lib/crypto";
+import { copyText } from "@/lib/clipboard";
+import { alertChannels, loadAlertRules } from "@/lib/alert-rules";
 import {
   appendAudit,
+  createAlert,
+  deleteAutomaticAlerts,
+  deleteDocumentPermanently,
   fetchProfile,
+  fetchTrashedDocuments,
   getSession,
   loadBackendData,
   persistAlertTreatment,
   persistAllAlertsTreated,
   persistContract,
   persistDocument,
+  restoreDocument,
   seedBackendDemo,
+  setDocumentLegalHold,
   signedDownloadUrl,
   signOut,
+  trashDocument,
   type Profile,
 } from "@/lib/backend";
 
@@ -73,6 +85,19 @@ function loadState<T>(key: string, fallback: T): T {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Une erreur inattendue est survenue.";
+}
+
+function readBranding(): { organization: string; city: string; logo: string } {
+  try {
+    const settings = JSON.parse(localStorage.getItem("archidoc-settings") ?? "null") as { organization?: string; city?: string } | null;
+    return {
+      organization: settings?.organization?.trim() || "Entreprise",
+      city: settings?.city?.trim() || "Conakry",
+      logo: localStorage.getItem("archidoc-logo") ?? "",
+    };
+  } catch {
+    return { organization: "Entreprise", city: "Conakry", logo: "" };
+  }
 }
 
 export default function App() {
@@ -95,18 +120,24 @@ export default function App() {
   const [seedBusy, setSeedBusy] = useState(false);
   const [seedHidden, setSeedHidden] = useState(false);
   const [documents, setDocuments] = useState<ArchiveDocument[]>(() => isSupabaseConfigured ? [] : loadState("archidoc-documents-v1", INITIAL_DOCUMENTS));
+  const [trash, setTrash] = useState<ArchiveDocument[]>(() => isSupabaseConfigured ? [] : loadState("archidoc-trash-v1", []));
   const [contracts, setContracts] = useState<Contract[]>(() => isSupabaseConfigured ? [] : loadState("archidoc-contracts-v1", INITIAL_CONTRACTS));
   const [alerts, setAlerts] = useState<AlertItem[]>(() => isSupabaseConfigured ? [] : loadState("archidoc-alerts-v1", INITIAL_ALERTS));
   const [audit, setAudit] = useState<AuditEntry[]>(() => isSupabaseConfigured ? [] : loadState("archidoc-audit-v1", INITIAL_AUDIT));
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [newDocumentOpen, setNewDocumentOpen] = useState(false);
+  const [newDocumentContractId, setNewDocumentContractId] = useState<string | null>(null);
   const [newContractOpen, setNewContractOpen] = useState(false);
   const [selectedDocument, setSelectedDocument] = useState<ArchiveDocument | null>(null);
   const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
   const [shareDocument, setShareDocument] = useState<ArchiveDocument | null>(null);
+  const [settingsResetKey, setSettingsResetKey] = useState(0);
+  const [branding, setBranding] = useState(readBranding);
 
   const backendActive = isSupabaseConfigured && !demoMode && Boolean(session);
+  const localMode = !isSupabaseConfigured || demoMode;
+  const [localReady, setLocalReady] = useState(localMode);
 
   const notify = useCallback((title: string, description?: string, kind: ToastKind = "info") => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -128,6 +159,12 @@ export default function App() {
     document.documentElement.classList.toggle("dark", dark);
     try { localStorage.setItem("archidoc-theme", dark ? "dark" : "light"); } catch { /* stockage indisponible */ }
   }, [dark]);
+
+  useEffect(() => {
+    const refreshBranding = () => setBranding(readBranding());
+    window.addEventListener("archidoc-branding-changed", refreshBranding);
+    return () => window.removeEventListener("archidoc-branding-changed", refreshBranding);
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -190,29 +227,61 @@ export default function App() {
   }, [backendActive, session, notify]);
 
   useEffect(() => {
-    if (isSupabaseConfigured && !demoMode) return;
+    if (!backendActive) return;
+    if (!["admin", "archiviste"].includes(profile?.role ?? "")) {
+      setTrash([]);
+      return;
+    }
+    fetchTrashedDocuments()
+      .then(setTrash)
+      .catch((error) => notify("Corbeille indisponible", errorMessage(error), "error"));
+  }, [backendActive, profile?.role, notify]);
+
+  // L'espace local n'est hydraté qu'en mode démonstration. Les données
+  // Supabase ne doivent jamais écraser le jeu de démonstration du navigateur.
+  useEffect(() => {
+    if (!localMode) {
+      setLocalReady(false);
+      return;
+    }
     setDocuments(loadState("archidoc-documents-v1", INITIAL_DOCUMENTS));
     setContracts(loadState("archidoc-contracts-v1", INITIAL_CONTRACTS));
     setAlerts(loadState("archidoc-alerts-v1", INITIAL_ALERTS));
     setAudit(loadState("archidoc-audit-v1", INITIAL_AUDIT));
-  }, [demoMode]);
+    setTrash(loadState("archidoc-trash-v1", []));
+    setLocalReady(true);
+  }, [localMode]);
 
   useEffect(() => {
-    if (backendActive) return;
+    if (isSupabaseConfigured && !demoMode && !session) {
+      setDocuments([]);
+      setContracts([]);
+      setAlerts([]);
+      setAudit([]);
+      setTrash([]);
+    }
+  }, [demoMode, session]);
+
+  useEffect(() => {
+    if (!localMode || !localReady) return;
     try { localStorage.setItem("archidoc-documents-v1", JSON.stringify(documents)); } catch { /* stockage indisponible */ }
-  }, [documents, backendActive]);
+  }, [documents, localMode, localReady]);
   useEffect(() => {
-    if (backendActive) return;
+    if (!localMode || !localReady) return;
     try { localStorage.setItem("archidoc-contracts-v1", JSON.stringify(contracts)); } catch { /* stockage indisponible */ }
-  }, [contracts, backendActive]);
+  }, [contracts, localMode, localReady]);
   useEffect(() => {
-    if (backendActive) return;
+    if (!localMode || !localReady) return;
     try { localStorage.setItem("archidoc-alerts-v1", JSON.stringify(alerts)); } catch { /* stockage indisponible */ }
-  }, [alerts, backendActive]);
+  }, [alerts, localMode, localReady]);
   useEffect(() => {
-    if (backendActive) return;
+    if (!localMode || !localReady) return;
     try { localStorage.setItem("archidoc-audit-v1", JSON.stringify(audit)); } catch { /* stockage indisponible */ }
-  }, [audit, backendActive]);
+  }, [audit, localMode, localReady]);
+  useEffect(() => {
+    if (!localMode || !localReady) return;
+    try { localStorage.setItem("archidoc-trash-v1", JSON.stringify(trash)); } catch { /* stockage indisponible */ }
+  }, [trash, localMode, localReady]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -234,7 +303,7 @@ export default function App() {
       action,
       target,
       targetRef,
-      ip: "197.149.22.10",
+      ip: "Client web",
       result: "Succès",
     };
     setAudit((prev) => [entry, ...prev].slice(0, 250));
@@ -303,8 +372,7 @@ export default function App() {
 
   const shareDoc = useCallback((doc: ArchiveDocument) => {
     setShareDocument(doc);
-    addAudit("Partage", doc.title, doc.reference);
-  }, [addAudit]);
+  }, []);
 
   const markAlert = useCallback((id: string) => {
     setAlerts((prev) => prev.map((alert) => alert.id === id ? { ...alert, treated: true } : alert));
@@ -325,6 +393,49 @@ export default function App() {
     notify("Alertes traitées", "Toutes les alertes ont été marquées comme traitées.", "success");
   }, [addAudit, backendActive, notify]);
 
+  const createContractAlert = useCallback((contract: Contract) => {
+    const existing = alerts.find((alert) => alert.contractId === contract.id && !alert.treated && !isAutomaticAlert(alert));
+    if (existing) {
+      notify("Alerte déjà active", `Une alerte ${existing.kind.toLocaleLowerCase("fr")} est déjà ouverte pour ${contract.reference}.`, "info");
+      return;
+    }
+    const milestone = nextContractMilestone(contract);
+    const alert: AlertItem = {
+      id: uid(),
+      contractId: contract.id,
+      kind: milestone.kind === "Préavis" ? "Préavis" : "Échéance",
+      dueDate: milestone.date,
+      message: `${milestone.kind === "Préavis" ? "Date limite de préavis" : "Fin de contrat"} — ${contract.title}.`,
+      priority: milestone.days <= 7 ? "Critique" : milestone.days <= 30 ? "Haute" : "Normale",
+      treated: false,
+      channels: alertChannels(loadAlertRules()),
+    };
+    setAlerts((previous) => [alert, ...previous]);
+    addAudit("Création", `Alerte ${alert.kind} — ${contract.title}`, contract.reference);
+    if (backendActive) {
+      void createAlert(alert).catch((error) => notify("Synchronisation impossible", errorMessage(error), "error"));
+    }
+    notify("Alerte créée", `${contract.reference} · ${milestone.kind} le ${fmtDate(milestone.date)}.`, "success");
+  }, [addAudit, alerts, backendActive, notify]);
+
+  const persistAutomaticAlerts = useCallback(async (contract: Contract, replace: boolean) => {
+    const rules = loadAlertRules();
+    const automatic = buildAutomaticAlerts(contract, { delays: rules.delays, channels: alertChannels(rules) });
+    setAlerts((previous) => [
+      ...automatic,
+      ...(replace ? previous.filter((alert) => !(alert.contractId === contract.id && isAutomaticAlert(alert))) : previous),
+    ]);
+    if (backendActive) {
+      try {
+        if (replace) await deleteAutomaticAlerts(contract.id);
+        for (const alert of automatic) await createAlert(alert);
+      } catch (error) {
+        notify("Synchronisation des alertes impossible", errorMessage(error), "error");
+      }
+    }
+    return automatic;
+  }, [backendActive, notify]);
+
   const createDocument = useCallback(async (doc: ArchiveDocument, file?: File) => {
     let saved = doc;
     if (backendActive && session) {
@@ -335,23 +446,98 @@ export default function App() {
     setSelectedDocument(saved);
   }, [addAudit, backendActive, session]);
 
+  const moveDocumentToTrash = useCallback(async (doc: ArchiveDocument) => {
+    if (doc.legalHold) {
+      notify("Action bloquée", "Ce document est sous gel juridique et ne peut pas être mis à la corbeille.", "error");
+      return;
+    }
+    if (backendActive) {
+      try {
+        await trashDocument(doc.id);
+      } catch (error) {
+        notify("Mise à la corbeille impossible", errorMessage(error), "error");
+        return;
+      }
+    }
+    setDocuments((prev) => prev.filter((item) => item.id !== doc.id));
+    setTrash((prev) => [{ ...doc, legalHold: false }, ...prev.filter((item) => item.id !== doc.id)]);
+    setSelectedDocument(null);
+    addAudit("Suppression", doc.title, doc.reference);
+    notify("Document mis à la corbeille", `${doc.reference} pourra être restauré pendant 30 jours.`, "success");
+  }, [addAudit, backendActive, notify]);
+
+  const restoreFromTrash = useCallback(async (doc: ArchiveDocument) => {
+    if (backendActive) {
+      try {
+        await restoreDocument(doc.id);
+      } catch (error) {
+        notify("Restauration impossible", errorMessage(error), "error");
+        return;
+      }
+    }
+    setTrash((prev) => prev.filter((item) => item.id !== doc.id));
+    setDocuments((prev) => [doc, ...prev.filter((item) => item.id !== doc.id)]);
+    addAudit("Modification", `Restauration depuis la corbeille — ${doc.title}`, doc.reference);
+    notify("Document restauré", `${doc.reference} est de nouveau disponible dans le fonds documentaire.`, "success");
+  }, [addAudit, backendActive, notify]);
+
+  const purgeDocument = useCallback(async (doc: ArchiveDocument) => {
+    if (backendActive) {
+      try {
+        await deleteDocumentPermanently(doc.id, doc.storagePath);
+      } catch (error) {
+        notify("Suppression impossible", errorMessage(error), "error");
+        return;
+      }
+    }
+    setTrash((prev) => prev.filter((item) => item.id !== doc.id));
+    addAudit("Suppression", `Suppression définitive — ${doc.title}`, doc.reference);
+    notify("Document supprimé définitivement", doc.reference, "success");
+  }, [addAudit, backendActive, notify]);
+
+  const toggleLegalHold = useCallback(async (doc: ArchiveDocument) => {
+    const next = !doc.legalHold;
+    if (backendActive) {
+      try {
+        await setDocumentLegalHold(doc.id, next);
+      } catch (error) {
+        notify("Gel juridique impossible", errorMessage(error), "error");
+        return;
+      }
+    }
+    const apply = (item: ArchiveDocument) => item.id === doc.id ? { ...item, legalHold: next } : item;
+    setDocuments((prev) => prev.map(apply));
+    setTrash((prev) => prev.map(apply));
+    setSelectedDocument((prev) => prev && prev.id === doc.id ? { ...prev, legalHold: next } : prev);
+    addAudit("Modification", `${next ? "Gel juridique" : "Levée du gel juridique"} — ${doc.title}`, doc.reference);
+    notify(next ? "Gel juridique activé" : "Gel juridique levé", next ? `La destruction de ${doc.reference} est bloquée.` : `${doc.reference} peut de nouveau suivre son cycle de vie.`, next ? "warning" : "success");
+  }, [addAudit, backendActive, notify]);
+
   const createContract = useCallback(async (contract: Contract) => {
     if (backendActive && session) {
       await persistContract(contract, session.user.id);
     }
     setContracts((prev) => [contract, ...prev]);
     addAudit("Création", contract.title, contract.reference);
+    const automatic = await persistAutomaticAlerts(contract, false);
     setSelectedContract(contract);
-  }, [addAudit, backendActive, session]);
+    if (automatic.length > 0) {
+      notify("Alertes programmées", `${automatic.length} rappel${automatic.length > 1 ? "s" : ""} automatique${automatic.length > 1 ? "s" : ""} créé${automatic.length > 1 ? "s" : ""} pour ${contract.reference}.`, "info");
+    }
+  }, [addAudit, backendActive, persistAutomaticAlerts, session]);
 
   const updateContract = useCallback((updated: Contract) => {
+    const previous = contracts.find((contract) => contract.id === updated.id);
     setContracts((prev) => prev.map((contract) => contract.id === updated.id ? updated : contract));
     setSelectedContract(updated);
     addAudit("Modification", updated.title, updated.reference);
+    if (previous && (previous.endDate !== updated.endDate || previous.noticeDeadline !== updated.noticeDeadline)) {
+      void persistAutomaticAlerts(updated, true);
+    }
     if (backendActive && session) {
       void persistContract(updated, session.user.id).catch((error) => notify("Synchronisation impossible", errorMessage(error), "error"));
     }
-  }, [addAudit, backendActive, notify, session]);
+  }, [addAudit, backendActive, contracts, notify, persistAutomaticAlerts, session]);
 
   const resetData = useCallback(() => {
     if (backendActive) {
@@ -359,14 +545,17 @@ export default function App() {
       return;
     }
     try {
-      ["archidoc-documents-v1", "archidoc-contracts-v1", "archidoc-alerts-v1", "archidoc-audit-v1", "archidoc-settings"].forEach((key) => localStorage.removeItem(key));
+      ["archidoc-documents-v1", "archidoc-contracts-v1", "archidoc-alerts-v1", "archidoc-audit-v1", "archidoc-trash-v1", "archidoc-settings", "archidoc-logo", "archidoc-custom-plans", "archidoc-workflow-tasks", "archidoc-workflow-rules", "archidoc-alert-rules", "archidoc-report-schedule", "archidoc-saved-search", "archidoc-workflow-delegation", "archidoc-workflow-reminders"].forEach((key) => localStorage.removeItem(key));
     } catch { /* stockage indisponible */ }
+    window.dispatchEvent(new Event("archidoc-branding-changed"));
     setDocuments(INITIAL_DOCUMENTS);
     setContracts(INITIAL_CONTRACTS);
     setAlerts(INITIAL_ALERTS);
     setAudit(INITIAL_AUDIT);
+    setTrash([]);
     setSelectedDocument(null);
     setSelectedContract(null);
+    setSettingsResetKey((value) => value + 1);
     notify("Données réinitialisées", "Le jeu de démonstration a été restauré.", "success");
   }, [backendActive, notify]);
 
@@ -400,10 +589,18 @@ export default function App() {
     }
     setProfile(null);
     setSession(null);
+    setDocuments([]);
+    setContracts([]);
+    setAlerts([]);
+    setAudit([]);
+    setTrash([]);
+    setSelectedDocument(null);
+    setSelectedContract(null);
     setDemoMode(!isSupabaseConfigured);
   }, [notify, session]);
 
   const unreadAlerts = alerts.filter((alert) => !alert.treated).length;
+  const canManageTrash = !backendActive || ["admin", "archiviste"].includes(profile?.role ?? "");
   const selectedContractFresh = useMemo(() => selectedContract ? contracts.find((c) => c.id === selectedContract.id) ?? selectedContract : null, [contracts, selectedContract]);
 
   const navigate = (next: View) => {
@@ -411,6 +608,18 @@ export default function App() {
     setSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  const openNewDocument = useCallback((contractId?: string | null) => {
+    // Les boutons sans argument transmettent l'événement de clic au callback.
+    // Seul un identifiant explicite doit rattacher la pièce à un contrat.
+    setNewDocumentContractId(typeof contractId === "string" && contractId ? contractId : null);
+    setNewDocumentOpen(true);
+  }, []);
+
+  const closeNewDocument = useCallback(() => {
+    setNewDocumentOpen(false);
+    setNewDocumentContractId(null);
+  }, []);
 
   if (isSupabaseConfigured && !authReady) {
     return (
@@ -430,7 +639,17 @@ export default function App() {
 
   return (
     <div className="page-bg min-h-screen font-sans text-slate-800 dark:text-slate-200">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} view={view} onNavigate={navigate} alertCount={unreadAlerts} />
+      <Sidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        view={view}
+        onNavigate={navigate}
+        alertCount={unreadAlerts}
+        organizationName={branding.organization}
+        city={branding.city}
+        logo={branding.logo}
+        backendActive={backendActive}
+      />
 
       <div className="lg:pl-[270px]">
         <Header
@@ -439,11 +658,10 @@ export default function App() {
           onToggleTheme={() => setDark((value) => !value)}
           onOpenMenu={() => setSidebarOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
-          onNewDocument={() => setNewDocumentOpen(true)}
+          onNewDocument={openNewDocument}
           onNewContract={() => setNewContractOpen(true)}
           alerts={alerts}
           contracts={contracts}
-          onMarkAlert={markAlert}
           onMarkAllAlerts={markAllAlerts}
           onOpenContract={openContract}
           onNavigate={navigate}
@@ -476,7 +694,7 @@ export default function App() {
             </div>
           )}
 
-          <div key={view} className="animate-fade-in">
+          <div key={`${view}-${settingsResetKey}`} className="animate-fade-in">
             {view === "dashboard" && (
               <Dashboard
                 documents={documents}
@@ -486,60 +704,100 @@ export default function App() {
                 onOpenContract={openContract}
                 onNavigate={navigate}
                 onSearch={() => setSearchOpen(true)}
-                onNewDocument={() => setNewDocumentOpen(true)}
+                onNewDocument={openNewDocument}
                 onNewContract={() => setNewContractOpen(true)}
                 onDownloadDocument={downloadDocument}
                 onMarkAlert={markAlert}
+                demoData={!backendActive}
+                userName={activeUser.firstName}
               />
             )}
-            {view === "documents" && <DocumentsView documents={documents} onOpenDocument={openDocument} onDownloadDocument={downloadDocument} onNewDocument={() => setNewDocumentOpen(true)} onShareDocument={shareDoc} onToast={notify} />}
-            {view === "contracts" && <ContractsView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onToast={notify} />}
+            {view === "documents" && <DocumentsView documents={documents} trash={trash} canManageTrash={canManageTrash} demoData={!backendActive} onOpenDocument={openDocument} onDownloadDocument={downloadDocument} onNewDocument={openNewDocument} onShareDocument={shareDoc} onMoveToTrash={moveDocumentToTrash} onRestoreDocument={restoreFromTrash} onPurgeDocument={purgeDocument} onToggleLegalHold={toggleLegalHold} onToast={notify} />}
+            {view === "contracts" && <ContractsView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onCreateAlert={createContractAlert} onToast={notify} />}
             {view === "calendar" && <CalendarView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onToast={notify} />}
             {view === "alerts" && <AlertsView alerts={alerts} contracts={contracts} onMarkAlert={markAlert} onMarkAllAlerts={markAllAlerts} onOpenContract={openContract} onNavigate={navigate} onToast={notify} />}
             {view === "workflows" && <WorkflowsView onToast={notify} />}
-            {view === "classification" && <ClassificationView onToast={notify} />}
-            {view === "reports" && <ReportsView documents={documents} contracts={contracts} audit={audit} onToast={notify} />}
-            {view === "audit" && <AuditView entries={audit} onToast={notify} />}
-            {view === "users" && <UsersView onToast={notify} />}
-            {view === "settings" && <SettingsView onToast={notify} onResetData={resetData} />}
+            {view === "classification" && <ClassificationView documents={documents} demoData={!backendActive} onToast={notify} />}
+            {view === "reports" && <ReportsView documents={documents} contracts={contracts} audit={audit} demoData={!backendActive} onToast={notify} />}
+            {view === "audit" && <AuditView entries={audit} demoData={!backendActive} documentCount={documents.length} onToast={notify} />}
+            {view === "users" && <UsersView backendActive={backendActive} canManageUsers={profile?.role === "admin"} onToast={notify} />}
+            {view === "settings" && <SettingsView key={settingsResetKey} backendActive={backendActive} onToast={notify} onResetData={resetData} />}
           </div>
         </main>
       </div>
 
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} documents={documents} contracts={contracts} onOpenDocument={openDocument} onOpenContract={openContract} />
-      <NewDocumentModal open={newDocumentOpen} onClose={() => setNewDocumentOpen(false)} onCreate={createDocument} onToast={notify} />
-      <NewContractModal open={newContractOpen} onClose={() => setNewContractOpen(false)} onCreate={createContract} onToast={notify} />
-      <DocumentDetails document={selectedDocument} contract={selectedDocument?.contractId ? contracts.find((c) => c.id === selectedDocument.contractId) : undefined} onClose={() => setSelectedDocument(null)} onDownload={downloadDocument} onShare={shareDoc} onOpenContract={openContract} onToast={notify} />
-      <ContractDetails contract={selectedContractFresh} documents={documents} alerts={alerts} onClose={() => setSelectedContract(null)} onOpenDocument={openDocument} onUpdateContract={updateContract} onMarkAlert={markAlert} onToast={notify} />
-      {shareDocument && <ShareDialog document={shareDocument} onClose={() => setShareDocument(null)} onToast={notify} />}
+      <NewDocumentModal open={newDocumentOpen} onClose={closeNewDocument} onCreate={createDocument} onToast={notify} contractId={newDocumentContractId} currentUserName={activeUser.name} />
+      <NewContractModal open={newContractOpen} onClose={() => setNewContractOpen(false)} onCreate={createContract} onToast={notify} currentUserName={activeUser.name} />
+      <DocumentDetails
+        document={selectedDocument}
+        contract={selectedDocument?.contractId ? contracts.find((c) => c.id === selectedDocument.contractId) : undefined}
+        auditEntries={audit}
+        currentUserName={activeUser.name}
+        onClose={() => setSelectedDocument(null)}
+        onDownload={downloadDocument}
+        onShare={shareDoc}
+        onOpenContract={openContract}
+        onToggleLegalHold={toggleLegalHold}
+        onPrint={(doc) => addAudit("Impression", doc.title, doc.reference)}
+        onToast={notify}
+      />
+      <ContractDetails
+        contract={selectedContractFresh}
+        documents={documents}
+        alerts={alerts}
+        currentUserName={activeUser.name}
+        onClose={() => setSelectedContract(null)}
+        onOpenDocument={openDocument}
+        onUpdateContract={updateContract}
+        onMarkAlert={markAlert}
+        onCreateAlert={createContractAlert}
+        onAddDocument={(contract) => openNewDocument(contract.id)}
+        onToast={notify}
+      />
+      {shareDocument && (
+        <ShareDialog
+          document={shareDocument}
+          onClose={() => setShareDocument(null)}
+          onToast={notify}
+          onShareAudit={(doc) => addAudit("Partage", `Lien de démonstration — ${doc.title}`, doc.reference)}
+        />
+      )}
       <Toasts toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((toast) => toast.id !== id))} />
     </div>
   );
 }
 
-function ShareDialog({ document, onClose, onToast }: { document: ArchiveDocument; onClose: () => void; onToast: (title: string, description?: string, kind?: ToastKind) => void }) {
+function ShareDialog({ document, onClose, onToast, onShareAudit }: { document: ArchiveDocument; onClose: () => void; onToast: (title: string, description?: string, kind?: ToastKind) => void; onShareAudit: (doc: ArchiveDocument) => void }) {
   const [password, setPassword] = useState(true);
   const [download, setDownload] = useState(false);
   const [expiry, setExpiry] = useState("7");
   const [link] = useState(() => `https://archidoc.entreprise.gn/s/${document.id}-${Math.random().toString(36).slice(2, 9)}`);
 
-  const copy = () => {
-    navigator.clipboard?.writeText(link);
-    onToast("Lien copié", "Le partage est protégé et son accès sera journalisé.", "success");
+  const copy = async () => {
+    const copied = await copyText(link);
+    onShareAudit(document);
+    onToast(
+      copied ? "Lien de démonstration copié" : "Copie automatique bloquée",
+      copied
+        ? "Ce lien ne donne accès à aucun document tant que le service de partage externe n’est pas déployé."
+        : "Sélectionnez le lien affiché puis utilisez Ctrl+C. Aucun document n’est exposé par cet aperçu.",
+      copied ? "info" : "warning"
+    );
   };
 
   return (
     <Modal
       open
       onClose={onClose}
-      title="Partage sécurisé"
-      description="Créez un lien temporaire. Le mot de passe doit être transmis par un canal séparé."
+      title="Aperçu du partage sécurisé"
+      description="Configurez les options d’un futur lien temporaire. Le service de partage externe n’est pas encore déployé."
       size="md"
-      footer={<><Button variant="secondary" onClick={onClose}>Fermer</Button><Button variant="primary" onClick={copy}><Copy size={15} /> Copier le lien</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Fermer</Button><Button variant="primary" onClick={copy}><Copy size={15} /> Copier le lien de démonstration</Button></>}
     >
       <div className="space-y-4 p-5 sm:p-6">
         <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><Share2 size={19} /></span><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{document.title}</p><p className="mt-0.5 font-mono text-[9.5px] text-slate-400">{document.reference}</p></div><Badge tone="amber" className="ml-auto">{document.confidentiality}</Badge></div>
-        <Field label="Lien de partage"><div className="flex gap-2"><Input readOnly value={link} className="font-mono !text-[10px]" /><Button variant="secondary" size="icon" onClick={copy} aria-label="Copier"><Copy size={15} /></Button></div></Field>
+        <Field label="Lien de démonstration"><div className="flex gap-2"><Input readOnly value={link} className="font-mono !text-[10px]" /><Button variant="secondary" size="icon" onClick={copy} aria-label="Copier le lien de démonstration"><Copy size={15} /></Button></div></Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Expiration du lien"><select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] dark:border-slate-700 dark:bg-slate-900"><option value="1">24 heures</option><option value="7">7 jours</option><option value="30">30 jours</option></select></Field>
           <Field label="Niveau d’accès"><Input readOnly value={download ? "Lecture + téléchargement" : "Lecture seule"} /></Field>
@@ -548,7 +806,7 @@ function ShareDialog({ document, onClose, onToast }: { document: ArchiveDocument
           <Checkbox checked={password} onChange={setPassword} label="Exiger un mot de passe" description="Un code à usage unique sera généré" />
           <Checkbox checked={download} onChange={setDownload} label="Autoriser le téléchargement" description="Sinon, consultation dans la visionneuse uniquement" />
         </div>
-        <div className="flex items-start gap-2.5 rounded-xl bg-emerald-50/70 p-3.5 text-[10.5px] leading-relaxed text-emerald-700 dark:bg-emerald-500/[0.06] dark:text-emerald-300"><ShieldCheck size={15} className="mt-0.5 shrink-0" /><p>Chaque ouverture sera journalisée avec l’adresse IP et l’horodatage. Le lien pourra être révoqué à tout moment.</p></div>
+        <div className="flex items-start gap-2.5 rounded-xl bg-amber-50/70 p-3.5 text-[10.5px] leading-relaxed text-amber-700 dark:bg-amber-500/[0.06] dark:text-amber-300"><ShieldCheck size={15} className="mt-0.5 shrink-0" /><p>Ce lien est un aperçu non fonctionnel. Après raccordement du service de partage, chaque ouverture pourra être journalisée et le lien révoqué.</p></div>
       </div>
     </Modal>
   );

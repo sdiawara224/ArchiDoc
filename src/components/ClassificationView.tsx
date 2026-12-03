@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Archive,
   BookOpenCheck,
@@ -14,14 +14,29 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { Badge, Button, PageHeader, downloadBlob } from "@/components/ui";
-import { CLASSIFICATION_PLAN, cn } from "@/lib/archidoc";
+import { Badge, Button, Field, Input, Modal, PageHeader, Select, downloadBlob } from "@/components/ui";
+import { CLASSIFICATION_PLAN, INITIAL_DOCUMENTS, cn, type ArchiveDocument, type Department } from "@/lib/archidoc";
 
 interface ClassificationViewProps {
+  documents: ArchiveDocument[];
+  demoData: boolean;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
-const counts: Record<string, number> = { DIR: 428, FIN: 3_042, RH: 1_264, JUR: 1_995, ACH: 1_807, COM: 1_453, TEC: 1_816, ADM: 1_042 };
+type Plan = { code: string; label: string; children: string[] };
+type CustomPlan = Plan & { retention: string };
+
+const BASE_COUNTS: Record<string, number> = { DIR: 428, FIN: 3_042, RH: 1_264, JUR: 1_995, ACH: 1_807, COM: 1_453, TEC: 1_816, ADM: 1_042 };
+const PLAN_DEPARTMENT: Record<string, Department> = {
+  DIR: "Direction générale",
+  FIN: "Finances & comptabilité",
+  RH: "Ressources humaines",
+  JUR: "Juridique",
+  ACH: "Achats",
+  COM: "Commercial",
+  TEC: "Technique & projets",
+  ADM: "Administration",
+};
 const retention: Record<string, string> = {
   DIR: "Conservation définitive / 10 ans",
   FIN: "10 ans",
@@ -33,18 +48,82 @@ const retention: Record<string, string> = {
   ADM: "10 ans / selon la pièce",
 };
 
-export default function ClassificationView({ onToast }: ClassificationViewProps) {
+function loadCustomPlans(): CustomPlan[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem("archidoc-custom-plans") ?? "null") as CustomPlan[] | null;
+    if (Array.isArray(saved)) return saved.filter((plan) => plan && typeof plan.code === "string" && typeof plan.label === "string" && Array.isArray(plan.children));
+  } catch {
+    // stockage indisponible ou JSON invalide
+  }
+  return [];
+}
+
+export default function ClassificationView({ documents, demoData, onToast }: ClassificationViewProps) {
+  const [customPlans, setCustomPlans] = useState<CustomPlan[]>(loadCustomPlans);
   const [selectedCode, setSelectedCode] = useState("JUR");
   const [expanded, setExpanded] = useState<string[]>(CLASSIFICATION_PLAN.map((p) => p.code));
   const [query, setQuery] = useState("");
-  const selected = CLASSIFICATION_PLAN.find((p) => p.code === selectedCode) ?? CLASSIFICATION_PLAN[3];
+  const [newOpen, setNewOpen] = useState(false);
+  const [durationsOpen, setDurationsOpen] = useState(false);
+  const [referencesOpen, setReferencesOpen] = useState(false);
+  const [newCode, setNewCode] = useState("");
+  const [newLabel, setNewLabel] = useState("");
+  const [newRetention, setNewRetention] = useState("10 ans");
+  const [newChildren, setNewChildren] = useState("");
+  const plans: Plan[] = useMemo(() => [...CLASSIFICATION_PLAN, ...customPlans], [customPlans]);
+  const selected = plans.find((p) => p.code === selectedCode) ?? plans[0];
+  const retentionFor = (code: string) => customPlans.find((plan) => plan.code === code)?.retention ?? retention[code] ?? "À définir";
+
+  useEffect(() => {
+    try { localStorage.setItem("archidoc-custom-plans", JSON.stringify(customPlans)); } catch { /* stockage indisponible */ }
+  }, [customPlans]);
+
+  const counts = useMemo(() => {
+    const result: Record<string, number> = {};
+    plans.forEach((plan) => {
+      const department = PLAN_DEPARTMENT[plan.code];
+      if (!department) {
+        result[plan.code] = 0;
+        return;
+      }
+      const current = documents.filter((doc) => doc.department === department).length;
+      const initial = INITIAL_DOCUMENTS.filter((doc) => doc.department === department).length;
+      result[plan.code] = demoData ? (BASE_COUNTS[plan.code] ?? 0) + current - initial : current;
+    });
+    return result;
+  }, [documents, demoData, plans]);
+  const totalCount = demoData
+    ? 12_847 + documents.length - INITIAL_DOCUMENTS.length
+    : documents.length;
 
   const toggle = (code: string) => setExpanded((prev) => prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]);
 
   const exportPlan = () => {
-    const rows = ["Code;Rubrique;Sous-rubrique;Durée de conservation", ...CLASSIFICATION_PLAN.flatMap((p) => p.children.map((child) => `${p.code};${p.label};${child};${retention[p.code]}`))];
+    const rows = ["Code;Rubrique;Sous-rubrique;Durée de conservation", ...plans.flatMap((p) => (p.children.length > 0 ? p.children : [""]).map((child) => `${p.code};${p.label};${child};${retentionFor(p.code)}`))];
     downloadBlob(`\ufeff${rows.join("\n")}`, "archidoc-plan-classement.csv", "text/csv;charset=utf-8");
     onToast("Plan de classement exporté", "L’arborescence et les règles de conservation ont été exportées.", "success");
+  };
+
+  const addPlan = () => {
+    const code = newCode.trim().toUpperCase();
+    const label = newLabel.trim();
+    if (!/^[A-Z0-9]{2,8}$/.test(code) || !label) {
+      onToast("Rubrique invalide", "Saisissez un code de 2 à 8 lettres ou chiffres et un libellé.", "error");
+      return;
+    }
+    if (plans.some((plan) => plan.code === code)) {
+      onToast("Code déjà utilisé", `La rubrique ${code} existe déjà dans le plan.`, "error");
+      return;
+    }
+    const children = newChildren.split(",").map((child) => child.trim()).filter(Boolean);
+    setCustomPlans((prev) => [...prev, { code, label, children, retention: newRetention }]);
+    setExpanded((prev) => [...prev, code]);
+    setSelectedCode(code);
+    setNewOpen(false);
+    setNewCode("");
+    setNewLabel("");
+    setNewChildren("");
+    onToast("Rubrique créée", `${code} · ${label} a été ajouté au plan local.`, "success");
   };
 
   return (
@@ -53,7 +132,7 @@ export default function ClassificationView({ onToast }: ClassificationViewProps)
         eyebrow="Référentiel documentaire"
         title="Plan de classement"
         description="Organisez les documents par direction, service et type de dossier. Chaque versement applique une règle de conservation et une numérotation automatique."
-        actions={<><Button variant="secondary" onClick={exportPlan}><Download size={16} /> Exporter</Button><Button variant="primary" onClick={() => onToast("Nouvelle rubrique", "Le formulaire de création de rubrique est prêt.", "info")}><FolderPlus size={16} /> Nouvelle rubrique</Button></>}
+        actions={<><Button variant="secondary" onClick={exportPlan}><Download size={16} /> Exporter</Button><Button variant="primary" onClick={() => setNewOpen(true)}><FolderPlus size={16} /> Nouvelle rubrique</Button></>}
       />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
@@ -67,10 +146,10 @@ export default function ClassificationView({ onToast }: ClassificationViewProps)
           <div className="max-h-[680px] overflow-y-auto p-3">
             <div className="mb-1 flex items-center gap-2 px-2 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
               <Archive size={15} className="text-indigo-500" /> Fonds d’archives
-              <Badge tone="slate" className="ml-auto px-2 py-0.5 text-[9px]">12 847</Badge>
+              <Badge tone="slate" className="ml-auto px-2 py-0.5 text-[9px]">{totalCount.toLocaleString("fr-FR")}</Badge>
             </div>
             <div className="space-y-0.5">
-              {CLASSIFICATION_PLAN.map((plan) => {
+              {plans.map((plan) => {
                 const matches = !query || plan.label.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr")) || plan.children.some((c) => c.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr")));
                 if (!matches) return null;
                 const isExpanded = expanded.includes(plan.code);
@@ -84,7 +163,7 @@ export default function ClassificationView({ onToast }: ClassificationViewProps)
                       <button type="button" onClick={() => setSelectedCode(plan.code)} className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-left">
                         {isExpanded ? <FolderOpen size={16} className={isSelected ? "text-indigo-500" : "text-amber-500"} /> : <Folder size={16} className={isSelected ? "text-indigo-500" : "text-amber-500"} />}
                         <span className={cn("truncate text-[11.5px] font-semibold", isSelected ? "text-indigo-700 dark:text-indigo-300" : "text-slate-600 dark:text-slate-300")}><span className="mr-1.5 font-mono text-[9px] text-slate-400">{plan.code}</span>{plan.label}</span>
-                        <span className="ml-auto text-[9px] tabular-nums text-slate-400">{counts[plan.code].toLocaleString("fr-FR")}</span>
+                        <span className="ml-auto text-[9px] tabular-nums text-slate-400">{(counts[plan.code] ?? 0).toLocaleString("fr-FR")}</span>
                       </button>
                     </div>
                     {isExpanded && (
@@ -111,13 +190,13 @@ export default function ClassificationView({ onToast }: ClassificationViewProps)
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-400"><span>Fonds d’archives</span><ChevronRight size={11} /><span className="font-mono text-indigo-500">{selected.code}</span></div>
                 <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">{selected.label}</h2>
-                <p className="mt-1 text-xs text-slate-400">{selected.children.length} sous-rubriques · {counts[selected.code].toLocaleString("fr-FR")} documents</p>
+                <p className="mt-1 text-xs text-slate-400">{selected.children.length} sous-rubriques · {(counts[selected.code] ?? 0).toLocaleString("fr-FR")} documents</p>
               </div>
               <Badge tone="green" dot>Active</Badge>
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Clock3 size={16} className="text-indigo-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Conservation</p><p className="mt-1 text-xs font-semibold leading-relaxed text-slate-700 dark:text-slate-200">{retention[selected.code]}</p></div>
+              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Clock3 size={16} className="text-indigo-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Conservation</p><p className="mt-1 text-xs font-semibold leading-relaxed text-slate-700 dark:text-slate-200">{retentionFor(selected.code)}</p></div>
               <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Hash size={16} className="text-violet-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Numérotation</p><p className="mt-1 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{selected.code}-[TYPE]-{new Date().getFullYear()}-0001</p></div>
               <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><LockKeyhole size={16} className="text-emerald-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Confidentialité</p><p className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-200">Interne par défaut</p></div>
             </div>
@@ -126,7 +205,7 @@ export default function ClassificationView({ onToast }: ClassificationViewProps)
               <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">Sous-rubriques et types de dossiers</h3>
               <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {selected.children.map((child, index) => (
-                  <button key={child} type="button" onClick={() => onToast(child, `Rubrique ${selected.code} · ${retention[selected.code]}`, "info")} className="group flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition-all hover:border-indigo-200 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500/30">
+                  <button key={child} type="button" onClick={() => onToast(child, `Rubrique ${selected.code} · ${retentionFor(selected.code)}`, "info")} className="group flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition-all hover:border-indigo-200 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500/30">
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500 dark:bg-amber-500/15"><Folder size={16} /></span>
                     <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-700 dark:text-slate-200">{child}</span><span className="mt-0.5 block font-mono text-[9px] text-slate-400">{selected.code}-{String(index + 1).padStart(2, "0")}</span></span>
                     <ChevronRight size={14} className="text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-500" />
@@ -159,11 +238,64 @@ export default function ClassificationView({ onToast }: ClassificationViewProps)
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">Durées à valider juridiquement</h3><Badge tone="amber">OHADA · Guinée</Badge></div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-amber-800/80 dark:text-amber-200/70">Les livres comptables et pièces justificatives sont paramétrés à <strong>10 ans</strong>. Les contrats, dossiers du personnel, documents sociaux et fiscaux doivent être confirmés par un juriste avant application. Un gel juridique bloque toute destruction.</p>
-              <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="secondary" className="border-amber-200 bg-white/80 dark:border-amber-500/20 dark:bg-slate-800" onClick={() => onToast("Tableau des durées", "Le tableau de gestion des durées est prêt à être complété.", "info")}><BookOpenCheck size={14} /> Tableau des durées</Button><Button size="sm" variant="ghost" onClick={() => onToast("Référentiels", "NF Z42-013 / ISO 14641 · ISO 15489 · ISO 27001", "info")}><ShieldCheck size={14} /> Référentiels</Button></div>
+              <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="secondary" className="border-amber-200 bg-white/80 dark:border-amber-500/20 dark:bg-slate-800" onClick={() => setDurationsOpen(true)}><BookOpenCheck size={14} /> Tableau des durées</Button><Button size="sm" variant="ghost" onClick={() => setReferencesOpen(true)}><ShieldCheck size={14} /> Référentiels</Button></div>
             </div>
           </div>
         </div>
       </div>
+
+      <Modal
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        title="Nouvelle rubrique"
+        description="Ajoutez une rubrique personnalisée au plan de classement de ce navigateur."
+        size="md"
+        footer={<><Button variant="secondary" onClick={() => setNewOpen(false)}>Annuler</Button><Button variant="primary" onClick={addPlan}><FolderPlus size={15} /> Créer la rubrique</Button></>}
+      >
+        <div className="space-y-4 p-5 sm:p-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[120px_minmax(0,1fr)]">
+            <Field label="Code" required hint="2 à 8 caractères"><Input value={newCode} onChange={(e) => setNewCode(e.target.value.toUpperCase())} placeholder="QHSE" maxLength={8} autoFocus /></Field>
+            <Field label="Libellé" required><Input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="Ex. : Qualité, hygiène et sécurité" /></Field>
+          </div>
+          <Field label="Durée de conservation"><Select value={newRetention} onChange={(e) => setNewRetention(e.target.value)}><option>5 ans</option><option>10 ans</option><option>10 ans après la fin du contrat</option><option>Conservation définitive</option><option>À valider avec le juriste</option></Select></Field>
+          <Field label="Sous-rubriques" hint="Séparez les libellés par des virgules."><Input value={newChildren} onChange={(e) => setNewChildren(e.target.value)} placeholder="Procédures, Audits, Incidents" /></Field>
+        </div>
+      </Modal>
+
+      <Modal
+        open={durationsOpen}
+        onClose={() => setDurationsOpen(false)}
+        title="Tableau de gestion des durées"
+        description="Durées indicatives du plan de classement, à valider selon les obligations légales applicables."
+        size="lg"
+        footer={<Button variant="secondary" onClick={() => setDurationsOpen(false)}>Fermer</Button>}
+      >
+        <div className="overflow-x-auto p-5 sm:p-6">
+          <table className="w-full min-w-[520px] text-left text-xs">
+            <thead><tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-700"><th className="pb-3">Code</th><th className="pb-3">Rubrique</th><th className="pb-3">Conservation</th><th className="pb-3 text-right">Sous-rubriques</th></tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {plans.map((plan) => <tr key={plan.code}><td className="py-3 font-mono font-semibold text-indigo-600 dark:text-indigo-400">{plan.code}</td><td className="py-3 font-medium text-slate-700 dark:text-slate-200">{plan.label}</td><td className="py-3 text-slate-500 dark:text-slate-400">{retentionFor(plan.code)}</td><td className="py-3 text-right text-slate-500">{plan.children.length}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+
+      <Modal
+        open={referencesOpen}
+        onClose={() => setReferencesOpen(false)}
+        title="Référentiels d’archivage"
+        description="Cadres de référence cités par ArchiDoc — aucune certification n’est revendiquée."
+        size="md"
+        footer={<Button variant="secondary" onClick={() => setReferencesOpen(false)}>Fermer</Button>}
+      >
+        <div className="space-y-3 p-5 sm:p-6">
+          {[
+            ["NF Z42-013 / ISO 14641", "Exigences relatives à la conception et à l’exploitation d’un système d’archivage électronique probant."],
+            ["ISO 15489", "Principes de management des documents d’activité et de leurs métadonnées."],
+            ["ISO 27001", "Exigences de management de la sécurité de l’information."],
+          ].map(([name, description]) => <div key={name} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{name}</p><p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{description}</p></div>)}
+        </div>
+      </Modal>
     </div>
   );
 }

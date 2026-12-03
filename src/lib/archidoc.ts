@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { uid } from "./crypto";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -78,7 +79,7 @@ export interface ArchiveDocument {
   retention: string;
   lifecycle: Lifecycle;
   size: number;
-  format: "PDF/A" | "PDF" | "DOCX" | "XLSX" | "PNG" | "EML" | "DWG";
+  format: "PDF/A" | "PDF" | "DOCX" | "XLSX" | "PNG" | "JPG" | "WEBP" | "EML" | "DWG";
   version: number;
   hash: string;
   tags: string[];
@@ -86,6 +87,7 @@ export interface ArchiveDocument {
   contractId?: string;
   ocr?: boolean;
   storagePath?: string;
+  legalHold?: boolean;
 }
 
 export type ContractStatus =
@@ -174,7 +176,7 @@ export interface AppUser {
   name: string;
   email: string;
   role: string;
-  department: Department;
+  department: Department | null;
   status: "Actif" | "Désactivé" | "Invité";
   lastSeen: string;
   twoFactor: boolean;
@@ -242,7 +244,11 @@ export function subtractDays(value: string, days: number): string {
 
 export function addMonths(value: string, months: number): string {
   const d = parseDate(value);
+  const originalDay = d.getDate();
+  d.setDate(1);
   d.setMonth(d.getMonth() + months);
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0, 12).getDate();
+  d.setDate(Math.min(originalDay, lastDay));
   d.setDate(d.getDate() - 1);
   return toISODate(d);
 }
@@ -286,6 +292,78 @@ export function deadlineTone(value: string): "danger" | "warning" | "normal" | "
   if (days <= 30) return "warning";
   if (days <= 90) return "normal";
   return "muted";
+}
+
+export interface ContractMilestone {
+  date: string;
+  kind: "Préavis" | "Fin de contrat";
+  days: number;
+}
+
+/** Prochaine date clé d'un contrat : premier jalon futur, sinon le plus récent. */
+export function nextContractMilestone(contract: Pick<Contract, "noticeDeadline" | "endDate">): ContractMilestone {
+  const milestones: ContractMilestone[] = [
+    { date: contract.noticeDeadline, kind: "Préavis", days: daysUntil(contract.noticeDeadline) },
+    { date: contract.endDate, kind: "Fin de contrat", days: daysUntil(contract.endDate) },
+  ];
+  const upcoming = milestones
+    .filter((milestone) => milestone.days >= 0)
+    .sort((a, b) => a.days - b.days);
+  if (upcoming.length > 0) return upcoming[0];
+  return milestones.sort((a, b) => b.days - a.days)[0];
+}
+
+export const AUTO_ALERT_PREFIX = "Rappel automatique";
+
+export function isAutomaticAlert(alert: Pick<AlertItem, "message">): boolean {
+  return alert.message.startsWith(AUTO_ALERT_PREFIX);
+}
+
+/**
+ * Génère les rappels locaux d'un contrat aux jalons configurés
+ * (J-90, J-60, J-30 et J-7 par défaut) de la date limite de préavis.
+ * Les jalons déjà passés ne sont pas recréés ; si tous sont passés, une alerte
+ * sur la prochaine date clé est proposée.
+ */
+export function buildAutomaticAlerts(
+  contract: Contract,
+  options: { delays?: number[]; channels?: AlertItem["channels"] } = {}
+): AlertItem[] {
+  const delays = options.delays?.length ? options.delays : [90, 60, 30, 7];
+  const channels = options.channels ?? ["Application", "E-mail"];
+  const reminders = delays
+    .map((days) => ({ days, date: subtractDays(contract.noticeDeadline, days) }))
+    .filter((reminder) => daysUntil(reminder.date) >= 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const milestones = reminders.length > 0
+    ? reminders.map((reminder) => ({
+        date: reminder.date,
+        kind: "Préavis" as const,
+        message: `${AUTO_ALERT_PREFIX} J-${reminder.days} — date limite de préavis de ${contract.title}.`,
+      }))
+    : (() => {
+        const next = nextContractMilestone(contract);
+        return [{
+          date: next.date,
+          kind: next.kind === "Préavis" ? "Préavis" as const : "Échéance" as const,
+          message: `${AUTO_ALERT_PREFIX} — ${next.kind === "Préavis" ? "date limite de préavis" : "fin de contrat"} de ${contract.title}.`,
+        }];
+      })();
+
+  return milestones.map((milestone) => {
+    const remaining = daysUntil(milestone.date);
+    return {
+      id: uid(),
+      contractId: contract.id,
+      kind: milestone.kind,
+      dueDate: milestone.date,
+      message: milestone.message,
+      priority: remaining <= 7 ? "Critique" : remaining <= 30 ? "Haute" : "Normale",
+      treated: false,
+      channels: [...channels],
+    };
+  });
 }
 
 const year = TODAY.getFullYear();

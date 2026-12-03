@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BellRing,
   CalendarClock,
@@ -42,6 +42,10 @@ import {
   type Renewal,
 } from "@/lib/archidoc";
 import { sha256File, uid } from "@/lib/crypto";
+import { alertChannels, loadAlertRules } from "@/lib/alert-rules";
+
+const MAX_FILE_SIZE = 100 * 1024 * 1024;
+const ACCEPTED_EXTENSIONS = ["pdf", "doc", "docx", "xls", "xlsx", "csv", "png", "jpg", "jpeg", "webp", "eml", "dwg", "dxf"];
 
 const TYPE_PREFIX: Record<DocumentType, string> = {
   Contrat: "CTR",
@@ -76,9 +80,11 @@ interface NewDocumentModalProps {
   onClose: () => void;
   onCreate: (doc: ArchiveDocument, file?: File) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
+  contractId?: string | null;
+  currentUserName?: string;
 }
 
-export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocumentModalProps) {
+export function NewDocumentModal({ open, onClose, onCreate, onToast, contractId, currentUserName = CURRENT_USER.name }: NewDocumentModalProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,21 +93,28 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
   const [type, setType] = useState<DocumentType>("Contrat");
   const [department, setDepartment] = useState<Department>("Juridique");
   const [party, setParty] = useState("");
-  const [author, setAuthor] = useState(CURRENT_USER.name);
+  const [author, setAuthor] = useState(currentUserName);
   const [confidentiality, setConfidentiality] = useState<Confidentiality>("Interne");
   const [retention, setRetention] = useState("10 ans");
   const [notes, setNotes] = useState("");
   const [ocr, setOcr] = useState(true);
+
+  useEffect(() => {
+    if (open) setAuthor(currentUserName);
+  }, [open, currentUserName]);
 
   const format = useMemo<ArchiveDocument["format"]>(() => {
     if (!file) return "PDF/A";
     const ext = file.name.split(".").pop()?.toLowerCase();
     if (["doc", "docx"].includes(ext ?? "")) return "DOCX";
     if (["xls", "xlsx", "csv"].includes(ext ?? "")) return "XLSX";
-    if (["png", "jpg", "jpeg", "webp"].includes(ext ?? "")) return "PNG";
+    if (ext === "pdf") return "PDF";
+    if (ext === "png") return "PNG";
+    if (["jpg", "jpeg"].includes(ext ?? "")) return "JPG";
+    if (ext === "webp") return "WEBP";
     if (ext === "eml") return "EML";
     if (["dwg", "dxf"].includes(ext ?? "")) return "DWG";
-    return "PDF/A";
+    return "PDF";
   }, [file]);
 
   const reference = useMemo(
@@ -111,12 +124,25 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
 
   const selectFile = (selected: File | null) => {
     if (!selected) return;
+    if (selected.size === 0) {
+      onToast("Fichier vide", "Le fichier sélectionné ne contient aucune donnée.", "error");
+      return;
+    }
+    if (selected.size > MAX_FILE_SIZE) {
+      onToast("Fichier trop volumineux", "La taille maximale est de 100 Mo.", "error");
+      return;
+    }
+    const extension = selected.name.split(".").pop()?.toLowerCase() ?? "";
+    if (!ACCEPTED_EXTENSIONS.includes(extension)) {
+      onToast("Format non pris en charge", "Utilisez un fichier PDF, Office, image, e-mail ou plan.", "error");
+      return;
+    }
     setFile(selected);
     if (!title) setTitle(selected.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "));
     const ext = selected.name.split(".").pop()?.toLowerCase();
     if (["doc", "docx"].includes(ext ?? "")) setType("Procédure");
     if (["xls", "xlsx", "csv"].includes(ext ?? "")) setType("Pièce comptable");
-    if (["png", "jpg", "jpeg"].includes(ext ?? "")) setType("Plan");
+    if (["png", "jpg", "jpeg", "webp"].includes(ext ?? "")) setType("Plan");
     if (ext === "eml") setType("Courrier");
   };
 
@@ -144,7 +170,7 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
         type,
         department,
         date: dateOffset(0),
-        author: author.trim() || CURRENT_USER.name,
+        author: author.trim() || currentUserName,
         party: party.trim() || "Non renseigné",
         confidentiality,
         retention,
@@ -155,6 +181,7 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
         hash,
         tags: [type.toLocaleLowerCase("fr"), ...(ocr ? ["OCR"] : []), ...(notes ? [notes] : [])],
         ocr,
+        contractId: contractId ?? undefined,
       };
       await onCreate(doc, file);
       setFile(null);
@@ -162,7 +189,7 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
       setParty("");
       setNotes("");
       onClose();
-      onToast("Document versé et indexé", `${doc.reference} · Empreinte SHA-256 enregistrée${ocr ? " · OCR en cours" : ""}.`, "success");
+      onToast("Document versé", `${doc.reference} · Métadonnées et empreinte SHA-256 enregistrées${ocr ? " · OCR demandé" : ""}.`, "success");
     } catch (error) {
       onToast("Versement impossible", error instanceof Error ? error.message : "Le document n’a pas pu être enregistré.", "error");
     } finally {
@@ -181,18 +208,19 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
     >
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="space-y-5 p-5 sm:p-6">
+          {contractId && <p className="rounded-xl border border-violet-200 bg-violet-50/70 px-3.5 py-2.5 text-[11px] text-violet-700 dark:border-violet-500/20 dark:bg-violet-500/[0.07] dark:text-violet-300">Cette pièce sera rattachée au contrat ouvert après son versement.</p>}
           <div
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); selectFile(e.dataTransfer.files[0] ?? null); }}
             className={cn("relative rounded-2xl border-2 border-dashed p-6 text-center transition-all", dragging ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10" : file ? "border-emerald-300 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/[0.05]" : "border-slate-300 bg-slate-50/60 hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-700 dark:bg-slate-900/30")}
           >
-            <input ref={inputRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.eml,.dwg" onChange={(e) => selectFile(e.target.files?.[0] ?? null)} />
+            <input ref={inputRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.eml,.dwg,.dxf" onChange={(e) => { selectFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
             {file ? (
               <div className="flex items-center gap-4 text-left">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15"><FileCheck2 size={23} /></span>
                 <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{file.name}</p><p className="mt-0.5 text-[11px] text-slate-400">{(file.size / 1024 / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Mo · {format} · Prêt à verser</p><button type="button" onClick={() => inputRef.current?.click()} className="mt-1.5 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400">Choisir un autre fichier</button></div>
-                <button type="button" onClick={() => setFile(null)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-rose-500 dark:hover:bg-slate-800" aria-label="Retirer le fichier"><X size={16} /></button>
+                <button type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-rose-500 dark:hover:bg-slate-800" aria-label="Retirer le fichier"><X size={16} /></button>
               </div>
             ) : (
               <>
@@ -219,7 +247,14 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
         <aside className="space-y-4 border-t border-slate-100 bg-slate-50/70 p-5 dark:border-slate-800 dark:bg-slate-900/20 lg:border-l lg:border-t-0">
           <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Aperçu du versement</p><p className="mt-2 font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">{reference}</p><p className="mt-1 text-[10px] text-slate-400">Numérotation automatique</p></div>
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800/50">
-            {[{ icon: ScanText, label: "OCR", value: ocr ? "Français + anglais" : "Désactivé", active: ocr }, { icon: Fingerprint, label: "Intégrité", value: "SHA-256 + horodatage", active: true }, { icon: ShieldCheck, label: "Conservation", value: "PDF/A + original", active: true }, { icon: FileCheck2, label: "Doublons", value: "Détection automatique", active: true }].map((item) => <button key={item.label} type="button" onClick={() => item.label === "OCR" && setOcr(!ocr)} className="flex w-full items-center gap-2.5 text-left"><span className={cn("flex h-7 w-7 items-center justify-center rounded-lg", item.active ? "bg-emerald-50 text-emerald-500 dark:bg-emerald-500/15" : "bg-slate-100 text-slate-400 dark:bg-slate-800")}><item.icon size={13} /></span><span className="min-w-0 flex-1"><span className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-200">{item.label}</span><span className="block truncate text-[9px] text-slate-400">{item.value}</span></span>{item.active && <CheckCircle2 size={13} className="text-emerald-500" />}</button>)}
+            {[{ icon: ScanText, label: "OCR", value: ocr ? "Français + anglais" : "Désactivé", active: ocr }, { icon: Fingerprint, label: "Intégrité", value: "SHA-256 + horodatage", active: true }, { icon: ShieldCheck, label: "Conservation", value: "PDF/A + original", active: true }, { icon: FileCheck2, label: "Doublons", value: "Détection automatique", active: true }].map((item) => {
+              const content = <><span className={cn("flex h-7 w-7 items-center justify-center rounded-lg", item.active ? "bg-emerald-50 text-emerald-500 dark:bg-emerald-500/15" : "bg-slate-100 text-slate-400 dark:bg-slate-800")}><item.icon size={13} /></span><span className="min-w-0 flex-1"><span className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-200">{item.label}</span><span className="block truncate text-[9px] text-slate-400">{item.value}</span></span>{item.active && <CheckCircle2 size={13} className="text-emerald-500" />}</>;
+              return item.label === "OCR" ? (
+                <button key={item.label} type="button" onClick={() => setOcr(!ocr)} className="flex w-full items-center gap-2.5 text-left" aria-pressed={ocr}>{content}</button>
+              ) : (
+                <div key={item.label} className="flex w-full items-center gap-2.5 text-left">{content}</div>
+              );
+            })}
           </div>
           <div className="flex items-start gap-2 rounded-xl bg-indigo-50/70 p-3 text-[10px] leading-relaxed text-indigo-700 dark:bg-indigo-500/[0.07] dark:text-indigo-300"><Sparkles size={14} className="mt-0.5 shrink-0" /><p>L’IA proposera un classement et des métadonnées après l’analyse. <strong>Validation humaine obligatoire.</strong></p></div>
         </aside>
@@ -233,15 +268,16 @@ interface NewContractModalProps {
   onClose: () => void;
   onCreate: (contract: Contract) => void | Promise<void>;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
+  currentUserName?: string;
 }
 
-export function NewContractModal({ open, onClose, onCreate, onToast }: NewContractModalProps) {
+export function NewContractModal({ open, onClose, onCreate, onToast, currentUserName = CURRENT_USER.name }: NewContractModalProps) {
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ContractCategory>("Fournisseur");
   const [party, setParty] = useState("");
   const [department, setDepartment] = useState<Department>("Juridique");
-  const [manager, setManager] = useState(CURRENT_USER.name);
+  const [manager, setManager] = useState(currentUserName);
   const [amount, setAmount] = useState("100000000");
   const [currency, setCurrency] = useState<"GNF" | "EUR" | "USD">("GNF");
   const [paymentTerms, setPaymentTerms] = useState("Mensuel, à 30 jours");
@@ -251,14 +287,20 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
   const [noticeDays, setNoticeDays] = useState("30");
   const [confidentiality, setConfidentiality] = useState<Confidentiality>("Interne");
 
-  const durationNumber = Math.max(1, Number(duration) || 12);
-  const noticeNumber = Math.max(0, Number(noticeDays) || 0);
+  useEffect(() => {
+    if (open) setManager(currentUserName);
+  }, [open, currentUserName]);
+
+  const durationNumber = Math.max(1, Math.round(Number(duration) || 12));
+  const noticeNumber = Math.max(0, Math.round(Number(noticeDays) || 0));
   const effectiveStart = startsAt || dateOffset(0);
   const endDate = addMonths(effectiveStart, durationNumber);
   const noticeDeadline = subtractDays(endDate, noticeNumber);
+  const alertRules = useMemo(() => loadAlertRules(), [open]);
+  const reminderChannels = alertChannels(alertRules).join(" + ") || "Aucun canal";
   const reference = useMemo(
-    () => `JUR-CTR-${new Date().getFullYear()}-${String(80 + Math.floor(Math.random() * 900)).padStart(4, "0")}`,
-    [open]
+    () => `${DEPT_PREFIX[department]}-CTR-${new Date().getFullYear()}-${String(80 + Math.floor(Math.random() * 900)).padStart(4, "0")}`,
+    [department, open]
   );
 
   const submit = async () => {
@@ -273,7 +315,7 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
       category,
       party: party.trim(),
       department,
-      manager: manager.trim() || CURRENT_USER.name,
+      manager: manager.trim() || currentUserName,
       amount: Math.max(0, Number(amount) || 0),
       currency,
       paymentTerms,
@@ -288,7 +330,7 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
       confidentiality,
       obligations: [],
       avenants: 0,
-      history: [{ id: uid(), date: dateOffset(0), label: "Fiche contrat créée — brouillon", author: CURRENT_USER.name }],
+      history: [{ id: uid(), date: dateOffset(0), label: "Fiche contrat créée — brouillon", author: currentUserName }],
     };
     setBusy(true);
     try {
@@ -296,7 +338,7 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
       setTitle("");
       setParty("");
       onClose();
-      onToast("Contrat créé", `${contract.reference} · Échéances calculées et alertes programmées.`, "success");
+      onToast("Contrat créé", `${contract.reference} · Dates de fin et de préavis calculées.`, "success");
     } catch (error) {
       onToast("Création impossible", error instanceof Error ? error.message : "Le contrat n’a pas pu être enregistré.", "error");
     } finally {
@@ -330,9 +372,9 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
             <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><CalendarClock size={15} className="text-indigo-500" /> Durées & reconduction</h3>
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Date d’effet" required><Input type="date" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></Field>
-              <Field label="Durée (mois)" required><Input type="number" min="1" value={duration} onChange={(e) => setDuration(e.target.value)} /></Field>
+              <Field label="Durée (mois)" required><Input type="number" min="1" step="1" value={duration} onChange={(e) => setDuration(e.target.value)} /></Field>
               <Field label="Reconduction"><Select value={renewal} onChange={(e) => setRenewal(e.target.value as Renewal)}><option value="Tacite">Tacite</option><option value="Expresse">Expresse</option><option value="Sans reconduction">Sans reconduction</option></Select></Field>
-              <Field label="Préavis (jours)" hint="La date limite = date de fin − préavis"><Input type="number" min="0" value={noticeDays} onChange={(e) => setNoticeDays(e.target.value)} /></Field>
+              <Field label="Préavis (jours)" hint="La date limite = date de fin − préavis"><Input type="number" min="0" step="1" value={noticeDays} onChange={(e) => setNoticeDays(e.target.value)} /></Field>
               <Field label="Confidentialité"><Select value={confidentiality} onChange={(e) => setConfidentiality(e.target.value as Confidentiality)}>{["Public", "Interne", "Confidentiel", "Secret"].map((c) => <option key={c}>{c}</option>)}</Select></Field>
             </div>
           </div>
@@ -345,7 +387,7 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
             <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-800/50"><div className="flex items-center gap-2"><CalendarClock size={14} className="text-sky-500" /><p className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">Date de fin calculée</p></div><p className="mt-1.5 text-xs font-bold capitalize text-slate-800 dark:text-slate-100">{fmtDateLong(endDate)}</p></div>
             <div className="rounded-xl border border-rose-200/70 bg-rose-50/50 p-3.5 dark:border-rose-500/20 dark:bg-rose-500/[0.05]"><div className="flex items-center gap-2"><BellRing size={14} className="text-rose-500" /><p className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">Date limite de préavis</p></div><p className="mt-1.5 text-xs font-bold capitalize text-slate-800 dark:text-slate-100">{fmtDateLong(noticeDeadline)}</p><p className="mt-1 text-[9.5px] text-rose-500">Fin − {noticeNumber} jours</p></div>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-800/50"><p className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300"><BellRing size={13} className="text-indigo-500" /> Alertes automatiques</p><div className="mt-2.5 flex flex-wrap gap-1.5">{[90, 60, 30, 7].map((d) => <Badge key={d} tone="indigo" className="px-2 py-1 text-[9px]">J-{d}</Badge>)}</div><p className="mt-2 text-[9.5px] leading-relaxed text-slate-400">Application + e-mail · Escalade après 5 jours sans traitement.</p></div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-800/50"><p className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300"><BellRing size={13} className="text-indigo-500" /> Alertes automatiques</p><div className="mt-2.5 flex flex-wrap gap-1.5">{alertRules.delays.map((d) => <Badge key={d} tone="indigo" className="px-2 py-1 text-[9px]">J-{d}</Badge>)}</div><p className="mt-2 text-[9.5px] leading-relaxed text-slate-400">{reminderChannels} · Escalade selon les règles configurées.</p></div>
           <div className="flex items-start gap-2 rounded-xl bg-amber-50/70 p-3 text-[10px] leading-relaxed text-amber-700 dark:bg-amber-500/[0.07] dark:text-amber-300"><Info size={14} className="mt-0.5 shrink-0" /><p>Le contrat sera créé au statut <strong>Brouillon</strong>. Vous pourrez ensuite le soumettre au circuit de validation.</p></div>
         </aside>
       </div>
