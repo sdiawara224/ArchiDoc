@@ -72,11 +72,11 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
   return (
     <div className="page-bg flex min-h-screen items-center justify-center px-4 py-10 font-sans">
       <div className="grid w-full max-w-5xl overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-2xl shadow-slate-900/10 dark:border-slate-800 dark:bg-[#101827] lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative hidden overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-950 p-10 text-white lg:flex lg:flex-col">
+        <section className="relative hidden overflow-hidden bg-gradient-to-br from-slate-950 via-brand-950 to-brand-950 p-10 text-white lg:flex lg:flex-col">
           <div className="absolute -right-20 -top-24 h-80 w-80 rounded-full border-[50px] border-white/[0.035]" />
-          <div className="absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-indigo-500/10 blur-3xl" />
+          <div className="absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-brand-400/10 blur-3xl" />
           <div className="relative flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 shadow-lg shadow-indigo-950/50">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 via-brand-400 to-brand-500 shadow-lg shadow-brand-950/50">
               <Archive size={24} />
             </span>
             <div>
@@ -96,7 +96,7 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
                 { icon: Database, title: "Stockage privé", text: "Documents conservés dans un espace chiffré, hors du navigateur." },
               ].map((item) => (
                 <div key={item.title} className="flex items-start gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.035] p-3.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300"><item.icon size={17} /></span>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-400/15 text-brand-300"><item.icon size={17} /></span>
                   <div>
                     <p className="text-xs font-semibold">{item.title}</p>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">{item.text}</p>
@@ -110,7 +110,7 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
 
         <section className="p-6 sm:p-10">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white"><Archive size={22} /></span>
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-500 text-black"><Archive size={22} /></span>
             <div>
               <p className="font-display text-lg font-bold text-slate-900 dark:text-white">ArchiDoc</p>
               <p className="text-[11px] text-slate-400">Espace sécurisé</p>
@@ -171,7 +171,7 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
           {isPublicSignupEnabled ? (
             <div className="mt-5 text-center text-[12px] text-slate-500">
               {mode === "signin" ? "Première connexion ?" : "Vous avez déjà un accès ?"}{" "}
-              <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); setNotice(""); }} className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+              <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); setNotice(""); }} className="font-semibold text-brand-700 hover:underline dark:text-brand-300">
                 {mode === "signin" ? "Créer un compte" : "Se connecter"}
               </button>
             </div>
@@ -187,7 +187,7 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
             <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
           </div>
 
-          <button type="button" onClick={onDemo} className={cn("flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10")}>
+          <button type="button" onClick={onDemo} className={cn("flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-800 dark:border-slate-700 dark:text-slate-300 dark:hover:border-brand-500/40 dark:hover:bg-brand-400/10")}>
             Explorer la démonstration locale
           </button>
           <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-400">

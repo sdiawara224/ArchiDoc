@@ -78,7 +78,7 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
           { label: "Traitées", value: alerts.filter((a) => a.treated).length, icon: CheckCircle2, color: "emerald", detail: "Dans le journal chargé" },
         ].map((stat) => (
           <div key={stat.label} className="card flex items-center gap-3 p-4">
-            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.color === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.color === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300", stat.color === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", stat.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300")}>
+            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.color === "indigo" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300", stat.color === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300", stat.color === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", stat.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300")}>
               <stat.icon size={19} />
             </span>
             <div>
@@ -95,14 +95,14 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
           <div className="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:p-5">
             <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
               {([{ id: "pending", label: "À traiter", count: pending.length }, { id: "treated", label: "Traitées", count: alerts.length - pending.length }, { id: "all", label: "Toutes", count: alerts.length }] as const).map((item) => (
-                <button key={item.id} type="button" onClick={() => setTab(item.id)} className={cn("flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-semibold transition-colors", tab === item.id ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200")}>
+                <button key={item.id} type="button" onClick={() => setTab(item.id)} className={cn("flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-semibold transition-colors", tab === item.id ? "bg-white text-brand-700 shadow-sm dark:bg-slate-700 dark:text-brand-300" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200")}>
                   {item.label}<span className="text-[9px] opacity-70">{item.count}</span>
                 </button>
               ))}
             </div>
             <div className="relative min-w-0 flex-1">
               <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher une alerte…" className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-xs outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher une alerte…" className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-xs outline-none focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" />
             </div>
             <Select value={priority} onChange={(e) => setPriority(e.target.value as typeof priority)} className="!h-9 !w-auto min-w-36 !text-xs" aria-label="Priorité">
               <option value="all">Toutes priorités</option>
@@ -136,7 +136,7 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
                             <Clock3 size={11} /> {fmtDayMonth(alert.dueDate)} · {deadlineLabel(alert.dueDate)}
                           </span>
                         </div>
-                        <button type="button" onClick={() => onOpenContract(contract)} className="mt-2.5 block text-left text-[13px] font-semibold text-slate-800 hover:text-indigo-600 dark:text-slate-100 dark:hover:text-indigo-300">
+                        <button type="button" onClick={() => onOpenContract(contract)} className="mt-2.5 block text-left text-[13px] font-semibold text-slate-800 hover:text-brand-700 dark:text-slate-100 dark:hover:text-brand-300">
                           {contract.title}
                         </button>
                         <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">{alert.message}</p>
@@ -178,8 +178,8 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
                 { day: "J+10", title: "Escalade direction", text: "Direction générale", active: false },
               ].map((step) => (
                 <div key={step.day} className="relative">
-                  <span className={cn("absolute -left-5 top-1 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-[#131c2e]", step.active ? "bg-indigo-500" : "bg-slate-300 dark:bg-slate-600")} />
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">{step.day}</p>
+                  <span className={cn("absolute -left-5 top-1 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-[#131c2e]", step.active ? "bg-brand-400" : "bg-slate-300 dark:bg-slate-600")} />
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">{step.day}</p>
                   <p className="mt-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200">{step.title}</p>
                   <p className="mt-0.5 text-[10px] text-slate-400">{step.text}</p>
                 </div>
@@ -205,10 +205,10 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
             <Button variant="secondary" size="sm" className="mt-4 w-full" onClick={() => onNavigate("calendar")}><Settings2 size={14} /> Configurer les alertes</Button>
           </section>
 
-          <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 dark:border-indigo-500/15 dark:bg-indigo-500/[0.05]">
+          <div className="rounded-2xl border border-brand-100 bg-brand-50/50 p-4 dark:border-brand-500/15 dark:bg-brand-400/[0.05]">
             <div className="flex gap-2.5">
-              <CalendarDays size={17} className="shrink-0 text-indigo-500" />
-              <div><p className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">Synchronisez votre agenda</p><p className="mt-1 text-[10.5px] leading-relaxed text-indigo-700/70 dark:text-indigo-300/60">Exportez toutes les échéances au format iCalendar et abonnez vos agendas Outlook ou Google.</p><button type="button" onClick={() => onNavigate("calendar")} className="mt-2 text-[11px] font-bold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400">Ouvrir le calendrier →</button></div>
+              <CalendarDays size={17} className="shrink-0 text-brand-700 dark:text-brand-300" />
+              <div><p className="text-xs font-semibold text-brand-900 dark:text-brand-200">Synchronisez votre agenda</p><p className="mt-1 text-[10.5px] leading-relaxed text-brand-800/70 dark:text-brand-300/60">Exportez toutes les échéances au format iCalendar et abonnez vos agendas Outlook ou Google.</p><button type="button" onClick={() => onNavigate("calendar")} className="mt-2 text-[11px] font-bold text-brand-700 hover:text-brand-800 dark:text-brand-300">Ouvrir le calendrier →</button></div>
             </div>
           </div>
         </div>

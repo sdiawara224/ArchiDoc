@@ -65,13 +65,13 @@ export function Button({
         size === "lg" && "h-11 px-5 text-sm",
         size === "icon" && "h-9 w-9",
         variant === "primary" &&
-          "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/20 hover:brightness-110 hover:shadow-indigo-600/30",
+          "bg-gradient-to-r from-brand-400 to-brand-500 text-black shadow-lg shadow-brand-600/20 hover:brightness-110 hover:shadow-brand-600/30",
         variant === "secondary" &&
           "border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700/70 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-800",
         variant === "ghost" &&
           "text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100",
         variant === "subtle" &&
-          "bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20",
+          "bg-brand-50 text-brand-800 hover:bg-brand-100 dark:bg-brand-400/10 dark:text-brand-300 dark:hover:bg-brand-400/20",
         variant === "danger" &&
           "bg-rose-600 text-white shadow-lg shadow-rose-600/20 hover:bg-rose-700",
         className
@@ -88,9 +88,9 @@ const badgeTones = {
   amber: "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300",
   red: "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300",
   blue: "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300",
-  violet: "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-500/20 dark:bg-violet-500/10 dark:text-violet-300",
+  violet: "border-brand-200 bg-brand-50 text-brand-800 dark:border-brand-500/20 dark:bg-brand-400/10 dark:text-brand-300",
   slate: "border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-600/40 dark:bg-slate-400/10 dark:text-slate-300",
-  indigo: "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/20 dark:bg-indigo-500/10 dark:text-indigo-300",
+  indigo: "border-brand-200 bg-brand-50 text-brand-800 dark:border-brand-500/20 dark:bg-brand-400/10 dark:text-brand-300",
 };
 
 export function Badge({
@@ -137,12 +137,12 @@ const docIconMap = {
 };
 
 const docIconColors = {
-  contract: "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300",
+  contract: "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300",
   invoice: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
   mail: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300",
   report: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300",
   plan: "bg-cyan-50 text-cyan-600 dark:bg-cyan-500/15 dark:text-cyan-300",
-  procedure: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300",
+  procedure: "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300",
   file: "bg-slate-100 text-slate-500 dark:bg-slate-400/10 dark:text-slate-300",
 };
 
@@ -166,7 +166,7 @@ export function DocumentIcon({ type, size = "md" }: { type: DocumentType; size?:
 
 export function Avatar({
   initials,
-  color = "from-indigo-500 to-violet-600",
+  color = "from-brand-400 to-brand-500",
   size = "md",
   className,
 }: {
@@ -175,10 +175,12 @@ export function Avatar({
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
+  const brand = color.includes("brand");
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-bold text-white shadow-sm",
+        "inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-bold shadow-sm",
+        brand ? "text-black" : "text-white",
         size === "sm" && "h-7 w-7 text-[10px]",
         size === "md" && "h-9 w-9 text-xs",
         size === "lg" && "h-11 w-11 text-sm",
@@ -356,7 +358,7 @@ export function Field({
 }
 
 const controlClass =
-  "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-800 outline-none transition-all placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-500";
+  "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-800 outline-none transition-all placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-brand-500";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(controlClass, className)} {...props} />;
@@ -406,7 +408,7 @@ export function Checkbox({
         className={cn(
           "mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition-colors",
           checked
-            ? "border-indigo-600 bg-indigo-600 text-white"
+            ? "border-brand-600 bg-brand-400 text-black"
             : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800"
         )}
       >
@@ -445,7 +447,7 @@ export function Toggle({
         onClick={() => onChange(!checked)}
         className={cn(
           "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-          checked ? "bg-indigo-600" : "bg-slate-300 dark:bg-slate-700"
+          checked ? "bg-brand-400" : "bg-slate-300 dark:bg-slate-700"
         )}
       >
         <span
@@ -498,7 +500,7 @@ export function SectionHeading({
   return (
     <div className={cn("flex flex-wrap items-center gap-3", className)}>
       {Icon && (
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">
           <Icon size={19} strokeWidth={2.1} />
         </span>
       )}
@@ -525,7 +527,7 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
       <div className="min-w-0 sm:flex-1">
-        {eyebrow && <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-indigo-600 dark:text-indigo-400">{eyebrow}</p>}
+        {eyebrow && <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-brand-700 dark:text-brand-300">{eyebrow}</p>}
         <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-[1.7rem]">{title}</h1>
         {description && <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>}
       </div>

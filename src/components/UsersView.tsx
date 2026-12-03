@@ -110,7 +110,7 @@ export default function UsersView({ backendActive, canManageUsers, onToast }: Us
       return;
     }
     const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-    const user: AppUser = { id: `usr-${Date.now()}`, name: name.trim(), email: email.trim(), role, department, status: "Invité", lastSeen: "Invitation envoyée", twoFactor: false, initials, color: "from-indigo-500 to-violet-600" };
+    const user: AppUser = { id: `usr-${Date.now()}`, name: name.trim(), email: email.trim(), role, department, status: "Invité", lastSeen: "Invitation envoyée", twoFactor: false, initials, color: "from-brand-400 to-brand-500" };
     setUsers((prev) => [user, ...prev]);
     setInviteOpen(false);
     setName("");
@@ -180,7 +180,7 @@ export default function UsersView({ backendActive, canManageUsers, onToast }: Us
           { label: "Comptes désactivés", value: users.filter((u) => u.status === "Désactivé").length, icon: LockKeyhole, tone: "slate", detail: "Accès révoqués" },
         ].map((stat) => (
           <div key={stat.label} className="card flex items-center gap-3 p-4">
-            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.tone === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", stat.tone === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", stat.tone === "slate" && "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300")}><stat.icon size={19} /></span>
+            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.tone === "indigo" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300", stat.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", stat.tone === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", stat.tone === "slate" && "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300")}><stat.icon size={19} /></span>
             <div><p className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">{stat.value}</p><p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">{stat.label}</p><p className="mt-0.5 text-[9.5px] text-slate-400">{stat.detail}</p></div>
           </div>
         ))}
@@ -188,7 +188,7 @@ export default function UsersView({ backendActive, canManageUsers, onToast }: Us
 
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:p-5">
-          <div className="relative min-w-0 flex-1"><Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nom, e-mail, rôle ou service…" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3 text-xs outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" /></div>
+          <div className="relative min-w-0 flex-1"><Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nom, e-mail, rôle ou service…" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3 text-xs outline-none focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" /></div>
           {backendActive ? <Badge tone="green" dot>Annuaire Supabase</Badge> : <Badge tone="slate" dot>Annuaire de démonstration</Badge>}
         </div>
         <div className="overflow-x-auto">
@@ -261,7 +261,7 @@ export default function UsersView({ backendActive, canManageUsers, onToast }: Us
       >
         {backendActive ? (
           <div className="space-y-4 p-5 sm:p-6">
-            <div className="flex items-start gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-500/20 dark:bg-indigo-500/[0.06]"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-indigo-600 dark:text-indigo-300" /><div><p className="text-xs font-semibold text-indigo-950 dark:text-indigo-100">Création sécurisée hors navigateur</p><p className="mt-1 text-[11px] leading-relaxed text-indigo-700/80 dark:text-indigo-300/70">Dans Supabase Auth, créez l’utilisateur avec son e-mail professionnel. Son profil apparaîtra automatiquement dans cet annuaire, avec le rôle Collaborateur par défaut. Vous pourrez ensuite lui attribuer un rôle et un service depuis le menu d’actions.</p></div></div>
+            <div className="flex items-start gap-3 rounded-2xl border border-brand-100 bg-brand-50/60 p-4 dark:border-brand-500/20 dark:bg-brand-400/[0.06]"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-brand-700 dark:text-brand-300" /><div><p className="text-xs font-semibold text-brand-950 dark:text-brand-100">Création sécurisée hors navigateur</p><p className="mt-1 text-[11px] leading-relaxed text-brand-800/80 dark:text-brand-300/70">Dans Supabase Auth, créez l’utilisateur avec son e-mail professionnel. Son profil apparaîtra automatiquement dans cet annuaire, avec le rôle Collaborateur par défaut. Vous pourrez ensuite lui attribuer un rôle et un service depuis le menu d’actions.</p></div></div>
             <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Les inscriptions publiques sont désactivées. Aucun mot de passe n’est stocké dans ArchiDoc.</p>
           </div>
         ) : (
@@ -272,7 +272,7 @@ export default function UsersView({ backendActive, canManageUsers, onToast }: Us
               <Field label="Rôle"><Select value={role} onChange={(e) => setRole(e.target.value)}>{roleOptions.map((r) => <option key={r.key}>{r.label}</option>)}</Select></Field>
               <Field label="Service"><Select value={department} onChange={(e) => setDepartment(e.target.value as Department)}>{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</Select></Field>
             </div>
-            <div className="flex items-start gap-2.5 rounded-xl bg-indigo-50/70 p-3.5 text-[11px] leading-relaxed text-indigo-700 dark:bg-indigo-500/[0.07] dark:text-indigo-300"><ShieldCheck size={16} className="mt-0.5 shrink-0" /><p>Mode démonstration : aucune invitation réelle n’est envoyée. Les droits seront limités au service <strong>{department}</strong>.</p></div>
+            <div className="flex items-start gap-2.5 rounded-xl bg-brand-50/70 p-3.5 text-[11px] leading-relaxed text-brand-800 dark:bg-brand-400/[0.07] dark:text-brand-300"><ShieldCheck size={16} className="mt-0.5 shrink-0" /><p>Mode démonstration : aucune invitation réelle n’est envoyée. Les droits seront limités au service <strong>{department}</strong>.</p></div>
           </div>
         )}
       </Modal>

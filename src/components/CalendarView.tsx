@@ -137,8 +137,8 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
             <Button size="sm" variant="ghost" onClick={goToday}>Aujourd’hui</Button>
             <div className="ml-auto flex items-center gap-3">
               <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                <input type="checkbox" checked={showNotice} onChange={(e) => setShowNotice(e.target.checked)} className="h-3.5 w-3.5 accent-violet-600" />
-                <span className="h-2 w-2 rounded-full bg-violet-500" /> Préavis
+                <input type="checkbox" checked={showNotice} onChange={(e) => setShowNotice(e.target.checked)} className="h-3.5 w-3.5 accent-brand-600" />
+                <span className="h-2 w-2 rounded-full bg-brand-400" /> Préavis
               </label>
               <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 <input type="checkbox" checked={showEnd} onChange={(e) => setShowEnd(e.target.checked)} className="h-3.5 w-3.5 accent-sky-600" />
@@ -163,15 +163,15 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
                   type="button"
                   onClick={() => setSelectedDate(iso)}
                   className={cn(
-                    "group relative min-h-[94px] border-b border-r border-slate-100 p-1.5 text-left align-top transition-colors last:border-r-0 hover:bg-indigo-50/40 dark:border-slate-800 dark:hover:bg-indigo-500/[0.05] sm:min-h-[112px] sm:p-2",
+                    "group relative min-h-[94px] border-b border-r border-slate-100 p-1.5 text-left align-top transition-colors last:border-r-0 hover:bg-brand-50/40 dark:border-slate-800 dark:hover:bg-brand-400/[0.05] sm:min-h-[112px] sm:p-2",
                     !inMonth && "bg-slate-50/60 text-slate-300 dark:bg-slate-900/30 dark:text-slate-700",
-                    isSelected && "bg-indigo-50/70 ring-2 ring-inset ring-indigo-500 dark:bg-indigo-500/[0.08]",
+                    isSelected && "bg-brand-50/70 ring-2 ring-inset ring-brand-500 dark:bg-brand-400/[0.08]",
                     index % 7 === 6 && "border-r-0",
                     index >= 35 && "border-b-0"
                   )}
                   aria-label={`${fmtDateLong(day)} — ${dayEvents.length} échéance${dayEvents.length > 1 ? "s" : ""}`}
                 >
-                  <span className={cn("flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-semibold", isToday ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25" : inMonth ? "text-slate-600 dark:text-slate-300" : "text-slate-300 dark:text-slate-700")}>
+                  <span className={cn("flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-semibold", isToday ? "bg-brand-400 text-black shadow-md shadow-brand-600/25" : inMonth ? "text-slate-600 dark:text-slate-300" : "text-slate-300 dark:text-slate-700")}>
                     {day.getDate()}
                   </span>
                   <span className="mt-1 block space-y-1">
@@ -185,7 +185,7 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
                         className={cn(
                           "block truncate rounded-md px-1.5 py-1 text-[8.5px] font-semibold leading-tight transition-transform hover:scale-[1.02] sm:text-[9.5px]",
                           event.kind === "Préavis"
-                            ? "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
+                            ? "bg-brand-100 text-brand-800 dark:bg-brand-400/15 dark:text-brand-300"
                             : "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
                         )}
                         title={`${event.kind} — ${event.contract.title}`}
@@ -206,10 +206,10 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
           <section className="card p-5">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-indigo-600 dark:text-indigo-400">Agenda du jour</p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-brand-700 dark:text-brand-300">Agenda du jour</p>
                 <h2 className="mt-1 font-display text-[15px] font-semibold capitalize text-slate-900 dark:text-white">{fmtDateLong(selectedDate)}</h2>
               </div>
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><CalendarDays size={19} /></span>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><CalendarDays size={19} /></span>
             </div>
             <div className="mt-4">
               {selectedEvents.length === 0 ? (
@@ -221,7 +221,7 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
               ) : (
                 <div className="space-y-2.5">
                   {selectedEvents.map((event) => (
-                    <button key={event.id} type="button" onClick={() => onOpenContract(event.contract)} className="w-full rounded-xl border border-slate-200 p-3.5 text-left transition-all hover:border-indigo-200 hover:shadow-md dark:border-slate-700 dark:hover:border-indigo-500/30">
+                    <button key={event.id} type="button" onClick={() => onOpenContract(event.contract)} className="w-full rounded-xl border border-slate-200 p-3.5 text-left transition-all hover:border-brand-200 hover:shadow-md dark:border-slate-700 dark:hover:border-brand-500/30">
                       <div className="flex items-center gap-2">
                         <Badge tone={event.kind === "Préavis" ? "violet" : "blue"} className="px-2 py-0.5 text-[9px]">{event.kind}</Badge>
                         <span className="ml-auto text-[10px] font-semibold text-slate-400">{deadlineLabel(event.date)}</span>
@@ -249,12 +249,12 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
                 const tone = deadlineTone(event.date);
                 return (
                   <button key={event.id} type="button" onClick={() => onOpenContract(event.contract)} className="group flex w-full items-center gap-3 text-left">
-                    <span className={cn("flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-lg", event.kind === "Préavis" ? "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300" : "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300")}>
+                    <span className={cn("flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-lg", event.kind === "Préavis" ? "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300" : "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300")}>
                       <span className="text-xs font-bold leading-none">{parseDate(event.date).getDate()}</span>
                       <span className="mt-0.5 text-[7px] font-bold uppercase">{new Intl.DateTimeFormat("fr-FR", { month: "short" }).format(parseDate(event.date)).replace(".", "")}</span>
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-semibold text-slate-700 group-hover:text-indigo-600 dark:text-slate-200 dark:group-hover:text-indigo-300">{event.contract.title}</span>
+                      <span className="block truncate text-[11px] font-semibold text-slate-700 group-hover:text-brand-700 dark:text-slate-200 dark:group-hover:text-brand-300">{event.contract.title}</span>
                       <span className="mt-0.5 block text-[9.5px] text-slate-400">{event.kind} · {deadlineLabel(event.date)}</span>
                     </span>
                     <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", tone === "danger" ? "bg-rose-500" : tone === "warning" ? "bg-amber-500" : "bg-emerald-500")} />
@@ -268,7 +268,7 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
 
       <section className="card overflow-hidden">
         <button type="button" onClick={() => setSettingsOpen((v) => !v)} className="flex w-full items-center gap-3 p-5 text-left">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><BellRing size={19} /></span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><BellRing size={19} /></span>
           <span>
             <span className="block font-display text-sm font-semibold text-slate-900 dark:text-white">Paramètres des alertes</span>
             <span className="mt-0.5 block text-[11px] text-slate-400">Délais, canaux de notification et escalade hiérarchique</span>
@@ -294,7 +294,7 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
                     setRules((prev) => ({ ...prev, delays: [...prev.delays, days].sort((a, b) => b - a) }));
                     onToast("Délai ajouté", `Le rappel J-${days} sera enregistré avec les règles.`, "success");
                   }
-                }} className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500 dark:border-slate-600" aria-label="Ajouter un délai de rappel"><Plus size={13} /></button>
+                }} className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-slate-300 text-slate-400 hover:border-brand-400 hover:text-brand-700 dark:border-slate-600" aria-label="Ajouter un délai de rappel"><Plus size={13} /></button>
               </div>
             </div>
             <div>

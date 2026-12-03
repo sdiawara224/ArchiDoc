@@ -1013,7 +1013,7 @@ export const INITIAL_AUDIT: AuditEntry[] = [
 ];
 
 export const INITIAL_USERS: AppUser[] = [
-  { id: "usr-001", name: "Salifou Diawara", email: "s.diawara@entreprise.gn", role: "Administrateur système", department: "Direction générale", status: "Actif", lastSeen: "À l’instant", twoFactor: true, initials: "SD", color: "from-indigo-500 to-violet-600" },
+  { id: "usr-001", name: "Salifou Diawara", email: "s.diawara@entreprise.gn", role: "Administrateur système", department: "Direction générale", status: "Actif", lastSeen: "À l’instant", twoFactor: true, initials: "SD", color: "from-brand-400 to-brand-500" },
   { id: "usr-002", name: "Mariama Condé", email: "m.conde@entreprise.gn", role: "Juriste / gestionnaire", department: "Juridique", status: "Actif", lastSeen: "Il y a 8 min", twoFactor: true, initials: "MC", color: "from-rose-500 to-pink-600" },
   { id: "usr-003", name: "Ibrahima Sow", email: "i.sow@entreprise.gn", role: "Responsable de service", department: "Finances & comptabilité", status: "Actif", lastSeen: "Il y a 24 min", twoFactor: true, initials: "IS", color: "from-emerald-500 to-teal-600" },
   { id: "usr-004", name: "Kadiatou Touré", email: "k.toure@entreprise.gn", role: "Responsable de service", department: "Ressources humaines", status: "Actif", lastSeen: "Il y a 2 h", twoFactor: true, initials: "KT", color: "from-amber-500 to-orange-600" },

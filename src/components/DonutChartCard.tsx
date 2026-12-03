@@ -24,7 +24,7 @@ export default function DonutChartCard({ data, className }: DonutChartCardProps)
   const renderShape = (props: Record<string, any>) => {
     const idx = typeof props.index === "number" ? props.index : 0;
     const isActive = activeIndex === idx;
-    const color = data[idx]?.color ?? "#6366f1";
+    const color = data[idx]?.color ?? "var(--chart-brand)";
     const outer =
       typeof props.outerRadius === "number" ? (isActive ? props.outerRadius + 7 : props.outerRadius) : props.outerRadius;
     const dim = activeIndex !== null && !isActive;

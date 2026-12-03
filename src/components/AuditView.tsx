@@ -95,7 +95,7 @@ export default function AuditView({ entries, demoData, documentCount, onToast }:
           { label: "Rétention du journal", value: "10 ans", detail: "Objectif de conservation", icon: LockKeyhole, tone: "violet" },
         ].map((stat) => (
           <div key={stat.label} className="card flex items-center gap-3 p-4">
-            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.tone === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", stat.tone === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300", stat.tone === "violet" && "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300")}><stat.icon size={19} /></span>
+            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.tone === "indigo" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300", stat.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", stat.tone === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300", stat.tone === "violet" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300")}><stat.icon size={19} /></span>
             <div className="min-w-0"><p className="truncate font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">{stat.value}</p><p className="truncate text-[10.5px] font-medium text-slate-500 dark:text-slate-400">{stat.label}</p><p className="mt-0.5 truncate text-[9.5px] text-slate-400">{stat.detail}</p></div>
           </div>
         ))}
@@ -106,7 +106,7 @@ export default function AuditView({ entries, demoData, documentCount, onToast }:
           <div className="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:p-5">
             <div className="relative min-w-0 flex-1">
               <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Utilisateur, document, référence, adresse IP…" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3 text-xs outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Utilisateur, document, référence, adresse IP…" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3 text-xs outline-none focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" />
             </div>
             <Select value={action} onChange={(e) => setAction(e.target.value as typeof action)} className="!h-10 !w-auto min-w-40 !text-xs" aria-label="Type d’action">
               <option value="all">Toutes les actions</option>

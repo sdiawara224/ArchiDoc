@@ -140,12 +140,12 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
           <div className="border-b border-slate-100 p-4 dark:border-slate-800">
             <div className="relative">
               <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher une rubrique…" className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-xs outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher une rubrique…" className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-xs outline-none focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" />
             </div>
           </div>
           <div className="max-h-[680px] overflow-y-auto p-3">
             <div className="mb-1 flex items-center gap-2 px-2 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
-              <Archive size={15} className="text-indigo-500" /> Fonds d’archives
+              <Archive size={15} className="text-brand-700 dark:text-brand-300" /> Fonds d’archives
               <Badge tone="slate" className="ml-auto px-2 py-0.5 text-[9px]">{totalCount.toLocaleString("fr-FR")}</Badge>
             </div>
             <div className="space-y-0.5">
@@ -156,20 +156,20 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
                 const isSelected = selectedCode === plan.code;
                 return (
                   <div key={plan.code}>
-                    <div className={cn("flex items-center rounded-xl transition-colors", isSelected ? "bg-indigo-50 dark:bg-indigo-500/10" : "hover:bg-slate-50 dark:hover:bg-slate-800/50")}>
+                    <div className={cn("flex items-center rounded-xl transition-colors", isSelected ? "bg-brand-50 dark:bg-brand-400/10" : "hover:bg-slate-50 dark:hover:bg-slate-800/50")}>
                       <button type="button" onClick={() => toggle(plan.code)} className="flex h-9 w-8 items-center justify-center text-slate-400" aria-label={isExpanded ? "Réduire" : "Développer"}>
                         <ChevronRight size={14} className={cn("transition-transform", isExpanded && "rotate-90")} />
                       </button>
                       <button type="button" onClick={() => setSelectedCode(plan.code)} className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-left">
-                        {isExpanded ? <FolderOpen size={16} className={isSelected ? "text-indigo-500" : "text-amber-500"} /> : <Folder size={16} className={isSelected ? "text-indigo-500" : "text-amber-500"} />}
-                        <span className={cn("truncate text-[11.5px] font-semibold", isSelected ? "text-indigo-700 dark:text-indigo-300" : "text-slate-600 dark:text-slate-300")}><span className="mr-1.5 font-mono text-[9px] text-slate-400">{plan.code}</span>{plan.label}</span>
+                        {isExpanded ? <FolderOpen size={16} className={isSelected ? "text-brand-700 dark:text-brand-300" : "text-amber-500"} /> : <Folder size={16} className={isSelected ? "text-brand-700 dark:text-brand-300" : "text-amber-500"} />}
+                        <span className={cn("truncate text-[11.5px] font-semibold", isSelected ? "text-brand-800 dark:text-brand-300" : "text-slate-600 dark:text-slate-300")}><span className="mr-1.5 font-mono text-[9px] text-slate-400">{plan.code}</span>{plan.label}</span>
                         <span className="ml-auto text-[9px] tabular-nums text-slate-400">{(counts[plan.code] ?? 0).toLocaleString("fr-FR")}</span>
                       </button>
                     </div>
                     {isExpanded && (
                       <div className="ml-[26px] border-l border-slate-200 py-1 pl-3 dark:border-slate-700">
                         {plan.children.map((child) => (
-                          <button key={child} type="button" onClick={() => setSelectedCode(plan.code)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] text-slate-500 transition-colors hover:bg-slate-50 hover:text-indigo-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-indigo-300">
+                          <button key={child} type="button" onClick={() => setSelectedCode(plan.code)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] text-slate-500 transition-colors hover:bg-slate-50 hover:text-brand-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-brand-300">
                             <Folder size={13} className="shrink-0 text-slate-300 dark:text-slate-600" />
                             <span className="truncate">{child}</span>
                           </button>
@@ -188,7 +188,7 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
             <div className="flex flex-wrap items-start gap-4">
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-500 dark:bg-amber-500/15"><FolderOpen size={24} /></span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-400"><span>Fonds d’archives</span><ChevronRight size={11} /><span className="font-mono text-indigo-500">{selected.code}</span></div>
+                <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-400"><span>Fonds d’archives</span><ChevronRight size={11} /><span className="font-mono text-brand-700 dark:text-brand-300">{selected.code}</span></div>
                 <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">{selected.label}</h2>
                 <p className="mt-1 text-xs text-slate-400">{selected.children.length} sous-rubriques · {(counts[selected.code] ?? 0).toLocaleString("fr-FR")} documents</p>
               </div>
@@ -196,8 +196,8 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Clock3 size={16} className="text-indigo-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Conservation</p><p className="mt-1 text-xs font-semibold leading-relaxed text-slate-700 dark:text-slate-200">{retentionFor(selected.code)}</p></div>
-              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Hash size={16} className="text-violet-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Numérotation</p><p className="mt-1 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{selected.code}-[TYPE]-{new Date().getFullYear()}-0001</p></div>
+              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Clock3 size={16} className="text-brand-700" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Conservation</p><p className="mt-1 text-xs font-semibold leading-relaxed text-slate-700 dark:text-slate-200">{retentionFor(selected.code)}</p></div>
+              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Hash size={16} className="text-brand-700" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Numérotation</p><p className="mt-1 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{selected.code}-[TYPE]-{new Date().getFullYear()}-0001</p></div>
               <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><LockKeyhole size={16} className="text-emerald-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Confidentialité</p><p className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-200">Interne par défaut</p></div>
             </div>
 
@@ -205,10 +205,10 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
               <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">Sous-rubriques et types de dossiers</h3>
               <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {selected.children.map((child, index) => (
-                  <button key={child} type="button" onClick={() => onToast(child, `Rubrique ${selected.code} · ${retentionFor(selected.code)}`, "info")} className="group flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition-all hover:border-indigo-200 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500/30">
+                  <button key={child} type="button" onClick={() => onToast(child, `Rubrique ${selected.code} · ${retentionFor(selected.code)}`, "info")} className="group flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition-all hover:border-brand-200 hover:bg-brand-50/40 dark:border-slate-700 dark:hover:border-brand-500/30">
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500 dark:bg-amber-500/15"><Folder size={16} /></span>
                     <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-700 dark:text-slate-200">{child}</span><span className="mt-0.5 block font-mono text-[9px] text-slate-400">{selected.code}-{String(index + 1).padStart(2, "0")}</span></span>
-                    <ChevronRight size={14} className="text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-500" />
+                    <ChevronRight size={14} className="text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700" />
                   </button>
                 ))}
               </div>
@@ -216,7 +216,7 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
           </section>
 
           <section className="card p-5 sm:p-6">
-            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"><Clock3 size={19} /></span><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Cycle de vie du document</h3><p className="text-[11px] text-slate-400">Sort final contrôlé et destruction sur procès-verbal</p></div></div>
+            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><Clock3 size={19} /></span><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Cycle de vie du document</h3><p className="text-[11px] text-slate-400">Sort final contrôlé et destruction sur procès-verbal</p></div></div>
             <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
               {[
                 { step: "01", title: "Document actif", text: "Utilisation courante, versions et modification selon les droits.", color: "emerald" },
@@ -224,7 +224,7 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
                 { step: "03", title: "Sort final", text: "Destruction validée ou conservation définitive.", color: "violet" },
               ].map((stage, i) => (
                 <div key={stage.step} className="relative rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
-                  <span className={cn("text-[10px] font-black tracking-widest", stage.color === "emerald" ? "text-emerald-500" : stage.color === "blue" ? "text-sky-500" : "text-violet-500")}>ÉTAPE {stage.step}</span>
+                  <span className={cn("text-[10px] font-black tracking-widest", stage.color === "emerald" ? "text-emerald-500" : stage.color === "blue" ? "text-sky-500" : "text-brand-700 dark:text-brand-300")}>ÉTAPE {stage.step}</span>
                   <p className="mt-2 text-xs font-semibold text-slate-800 dark:text-slate-100">{stage.title}</p>
                   <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">{stage.text}</p>
                   {i < 2 && <ChevronRight size={16} className="absolute -right-2.5 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-white text-slate-300 dark:bg-[#131c2e] md:block" />}
@@ -274,7 +274,7 @@ export default function ClassificationView({ documents, demoData, onToast }: Cla
           <table className="w-full min-w-[520px] text-left text-xs">
             <thead><tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-700"><th className="pb-3">Code</th><th className="pb-3">Rubrique</th><th className="pb-3">Conservation</th><th className="pb-3 text-right">Sous-rubriques</th></tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {plans.map((plan) => <tr key={plan.code}><td className="py-3 font-mono font-semibold text-indigo-600 dark:text-indigo-400">{plan.code}</td><td className="py-3 font-medium text-slate-700 dark:text-slate-200">{plan.label}</td><td className="py-3 text-slate-500 dark:text-slate-400">{retentionFor(plan.code)}</td><td className="py-3 text-right text-slate-500">{plan.children.length}</td></tr>)}
+              {plans.map((plan) => <tr key={plan.code}><td className="py-3 font-mono font-semibold text-brand-700 dark:text-brand-300">{plan.code}</td><td className="py-3 font-medium text-slate-700 dark:text-slate-200">{plan.label}</td><td className="py-3 text-slate-500 dark:text-slate-400">{retentionFor(plan.code)}</td><td className="py-3 text-right text-slate-500">{plan.children.length}</td></tr>)}
             </tbody>
           </table>
         </div>

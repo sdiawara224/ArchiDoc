@@ -28,8 +28,8 @@ const STATUS_STYLE: Record<Status, { dot: string; pill: string }> = {
     pill: "bg-amber-50 text-amber-700 border-amber-200/70 dark:bg-amber-500/12 dark:text-amber-300 dark:border-amber-500/25",
   },
   Archivé: {
-    dot: "bg-indigo-500",
-    pill: "bg-indigo-50 text-indigo-700 border-indigo-200/70 dark:bg-indigo-500/12 dark:text-indigo-300 dark:border-indigo-500/25",
+    dot: "bg-brand-400",
+    pill: "bg-brand-50 text-brand-800 border-brand-200/70 dark:bg-brand-400/12 dark:text-brand-300 dark:border-brand-500/25",
   },
   Expiré: {
     dot: "bg-rose-500",
@@ -38,11 +38,11 @@ const STATUS_STYLE: Record<Status, { dot: string; pill: string }> = {
 };
 
 const CATEGORY_DOT: Record<string, string> = {
-  Contrats: "bg-indigo-500",
+  Contrats: "bg-brand-400",
   Factures: "bg-sky-500",
   Rapports: "bg-emerald-500",
   Courriers: "bg-amber-500",
-  Avenants: "bg-violet-500",
+  Avenants: "bg-brand-400",
   Autres: "bg-slate-400",
 };
 
@@ -157,7 +157,7 @@ export default function DataTable({ records }: DataTableProps) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rechercher une référence, un titre…"
             aria-label="Rechercher un document"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-[13px] text-slate-700 placeholder:text-slate-400 transition-colors focus:border-indigo-300 focus:bg-white sm:w-[260px] dark:border-slate-700/60 dark:bg-slate-800/60 dark:text-slate-200 dark:focus:border-indigo-500/50 dark:focus:bg-slate-800"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-[13px] text-slate-700 placeholder:text-slate-400 transition-colors focus:border-brand-300 focus:bg-white sm:w-[260px] dark:border-slate-700/60 dark:bg-slate-800/60 dark:text-slate-200 dark:focus:border-brand-500/50 dark:focus:bg-slate-800"
           />
         </div>
       </div>
@@ -170,7 +170,7 @@ export default function DataTable({ records }: DataTableProps) {
           className={cn(
             "rounded-full border px-3 py-1.5 text-[11.5px] font-semibold transition-all",
             status === "Tous"
-              ? "border-indigo-500/60 bg-indigo-50 text-indigo-700 shadow-sm dark:border-indigo-400/40 dark:bg-indigo-500/15 dark:text-indigo-300"
+              ? "border-brand-500/60 bg-brand-50 text-brand-800 shadow-sm dark:border-brand-400/40 dark:bg-brand-400/15 dark:text-brand-300"
               : "border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:border-slate-700/60 dark:text-slate-400 dark:hover:border-slate-600"
           )}
         >
@@ -188,7 +188,7 @@ export default function DataTable({ records }: DataTableProps) {
               className={cn(
                 "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-semibold transition-all",
                 active
-                  ? "border-indigo-500/60 bg-indigo-50 text-indigo-700 shadow-sm dark:border-indigo-400/40 dark:bg-indigo-500/15 dark:text-indigo-300"
+                  ? "border-brand-500/60 bg-brand-50 text-brand-800 shadow-sm dark:border-brand-400/40 dark:bg-brand-400/15 dark:text-brand-300"
                   : "border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:border-slate-700/60 dark:text-slate-400 dark:hover:border-slate-600"
               )}
             >
@@ -217,8 +217,8 @@ export default function DataTable({ records }: DataTableProps) {
                       type="button"
                       onClick={() => toggleSort(col.key)}
                       className={cn(
-                        "inline-flex items-center gap-1.5 uppercase tracking-[0.1em] transition-colors hover:text-indigo-600 dark:hover:text-indigo-300",
-                        active ? "text-indigo-600 dark:text-indigo-300" : "text-slate-400 dark:text-slate-500",
+                        "inline-flex items-center gap-1.5 uppercase tracking-[0.1em] transition-colors hover:text-brand-700 dark:hover:text-brand-300",
+                        active ? "text-brand-700 dark:text-brand-300" : "text-slate-400 dark:text-slate-500",
                         col.align === "right" && "flex-row-reverse"
                       )}
                     >
@@ -238,7 +238,7 @@ export default function DataTable({ records }: DataTableProps) {
             {pageRows.map((r) => (
               <tr
                 key={r.id}
-                className="group border-b border-slate-100/80 transition-colors last:border-0 hover:bg-indigo-50/40 dark:border-slate-700/30 dark:hover:bg-slate-600/8"
+                className="group border-b border-slate-100/80 transition-colors last:border-0 hover:bg-brand-50/40 dark:border-slate-700/30 dark:hover:bg-slate-600/8"
               >
                 <td className="px-5 py-3.5 sm:px-6">
                   <span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[11px] font-semibold tracking-tight text-slate-600 dark:bg-slate-400/10 dark:text-slate-300">
@@ -246,7 +246,7 @@ export default function DataTable({ records }: DataTableProps) {
                   </span>
                 </td>
                 <td className="max-w-[280px] px-5 py-3.5 sm:px-6">
-                  <p className="truncate text-[13px] font-medium text-slate-800 group-hover:text-indigo-700 dark:text-slate-200 dark:group-hover:text-indigo-300">
+                  <p className="truncate text-[13px] font-medium text-slate-800 group-hover:text-brand-800 dark:text-slate-200 dark:group-hover:text-brand-300">
                     {r.title}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{r.owner}</p>
@@ -318,7 +318,7 @@ export default function DataTable({ records }: DataTableProps) {
               className={cn(
                 "h-8 min-w-8 rounded-lg px-2 text-[12.5px] font-semibold tabular-nums transition-colors",
                 p === page
-                  ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25"
+                  ? "bg-gradient-to-r from-brand-400 to-brand-500 text-black shadow-md shadow-brand-600/25"
                   : "border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700/60 dark:text-slate-400 dark:hover:bg-slate-800"
               )}
             >

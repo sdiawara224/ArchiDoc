@@ -93,7 +93,7 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
   return (
     <Modal open={open} onClose={onClose} size="lg" className="!max-w-2xl">
       <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-700/60">
-        <Search size={20} className="shrink-0 text-indigo-500" />
+        <Search size={20} className="shrink-0 text-brand-700 dark:text-brand-300" />
         <input
           autoFocus
           value={query}
@@ -119,7 +119,7 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
                 key={suggestion.label}
                 type="button"
                 onClick={() => { setQuery(suggestion.query); setActiveIndex(0); }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-500 transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-indigo-500/30 dark:hover:text-indigo-300"
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-500 transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-brand-500/30 dark:hover:text-brand-300"
               >
                 <Sparkles size={11} /> {suggestion.label}
               </button>
@@ -151,11 +151,11 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
                     onClose();
                     onOpenDocument(doc);
                   }}
-                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-indigo-50/80 dark:hover:bg-indigo-500/[0.08] ${activeIndex === index ? "bg-indigo-50/80 dark:bg-indigo-500/[0.08]" : ""}`}
+                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-brand-50/80 dark:hover:bg-brand-400/[0.08] ${activeIndex === index ? "bg-brand-50/80 dark:bg-brand-400/[0.08]" : ""}`}
                 >
                   <DocumentIcon type={doc.type} size="sm" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold text-slate-800 group-hover:text-indigo-700 dark:text-slate-100 dark:group-hover:text-indigo-300">{doc.title}</span>
+                    <span className="block truncate text-[13px] font-semibold text-slate-800 group-hover:text-brand-800 dark:text-slate-100 dark:group-hover:text-brand-300">{doc.title}</span>
                     <span className="mt-0.5 flex items-center gap-2 truncate text-[10.5px] text-slate-400">
                       <span className="font-mono">{doc.reference}</span>
                       <span>·</span>
@@ -163,7 +163,7 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
                     </span>
                   </span>
                   <Badge tone="slate" className="hidden px-2 py-0.5 text-[9px] sm:inline-flex">{doc.department}</Badge>
-                  <ArrowRight size={14} className="shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-500" />
+                  <ArrowRight size={14} className="shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700" />
                 </button>
               ))}
             </div>
@@ -186,13 +186,13 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
                     onClose();
                     onOpenContract(contract);
                   }}
-                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-violet-50/80 dark:hover:bg-violet-500/[0.08] ${activeIndex === docResults.length + index ? "bg-violet-50/80 dark:bg-violet-500/[0.08]" : ""}`}
+                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-brand-50/80 dark:hover:bg-brand-400/[0.08] ${activeIndex === docResults.length + index ? "bg-brand-50/80 dark:bg-brand-400/[0.08]" : ""}`}
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">
                     <FileSignature size={15} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold text-slate-800 group-hover:text-violet-700 dark:text-slate-100 dark:group-hover:text-violet-300">{contract.title}</span>
+                    <span className="block truncate text-[13px] font-semibold text-slate-800 group-hover:text-brand-800 dark:text-slate-100 dark:group-hover:text-brand-300">{contract.title}</span>
                     <span className="mt-0.5 flex items-center gap-2 truncate text-[10.5px] text-slate-400">
                       <span className="font-mono">{contract.reference}</span>
                       <span>·</span>
@@ -200,7 +200,7 @@ export default function SearchPalette({ open, onClose, documents, contracts, onO
                     </span>
                   </span>
                   <span className="hidden sm:block"><ContractStatusBadge status={contract.status} /></span>
-                  <ArrowRight size={14} className="shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-violet-500" />
+                  <ArrowRight size={14} className="shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700" />
                 </button>
               ))}
             </div>

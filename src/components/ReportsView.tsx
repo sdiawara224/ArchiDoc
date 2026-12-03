@@ -40,7 +40,7 @@ function loadSchedule() {
 }
 
 const DEMO_DEPT_AMOUNTS = [
-  { name: "Commercial", amount: 2_400_000_000, color: "#6366f1" },
+  { name: "Commercial", amount: 2_400_000_000, color: "#b88a00" },
   { name: "Administration", amount: 1_770_000_000, color: "#8b5cf6" },
   { name: "Juridique", amount: 180_000_000, color: "#ec4899" },
   { name: "Technique", amount: 552_000_000, color: "#0ea5e9" },
@@ -51,7 +51,7 @@ const DEMO_DEPT_AMOUNTS = [
 export default function ReportsView({ documents, contracts, audit, demoData, onToast }: ReportsViewProps) {
   const deptAmounts = useMemo(() => {
     if (demoData) return DEMO_DEPT_AMOUNTS;
-    const palette = ["#6366f1", "#8b5cf6", "#ec4899", "#0ea5e9", "#10b981", "#f59e0b", "#14b8a6", "#f97316"];
+    const palette = ["#b88a00", "#8b5cf6", "#ec4899", "#0ea5e9", "#10b981", "#f59e0b", "#14b8a6", "#f97316"];
     const totals = new Map<string, number>();
     contracts
       .filter((contract) => ["Actif", "À renouveler"].includes(contract.status))
@@ -122,7 +122,7 @@ export default function ReportsView({ documents, contracts, audit, demoData, onT
 
   const openPrintable = (title: string, headers: string[], rows: (string | number)[][]) => {
     const escapeHtml = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Arial,sans-serif;padding:36px;color:#172033}h1{color:#4f46e5;font-size:22px}table{width:100%;border-collapse:collapse;margin-top:22px}td,th{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:11px}th{background:#f8fafc}.meta{color:#64748b;font-size:11px}</style></head><body><h1>ArchiDoc — ${escapeHtml(title)}</h1><p class="meta">Généré le ${new Date().toLocaleString("fr-FR")} · ${escapeHtml(periodLabel)}</p><table><thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table><p class="meta">Document généré depuis les données chargées dans ArchiDoc — à valider avant diffusion.</p><script>window.print()</script></body></html>`;
+    const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Arial,sans-serif;padding:36px;color:#172033}h1{color:#7a5c00;font-size:22px}table{width:100%;border-collapse:collapse;margin-top:22px}td,th{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:11px}th{background:#f8fafc}.meta{color:#64748b;font-size:11px}</style></head><body><h1>ArchiDoc — ${escapeHtml(title)}</h1><p class="meta">Généré le ${new Date().toLocaleString("fr-FR")} · ${escapeHtml(periodLabel)}</p><table><thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table><p class="meta">Document généré depuis les données chargées dans ArchiDoc — à valider avant diffusion.</p><script>window.print()</script></body></html>`;
     const win = window.open("", "_blank", "width=960,height=720");
     if (win) {
       win.document.write(html);
@@ -199,7 +199,7 @@ export default function ReportsView({ documents, contracts, audit, demoData, onT
         {reports.map((report) => (
           <article key={report.id} className="card card-hover flex flex-col p-5">
             <div className="flex items-start justify-between">
-              <span className={cn("flex h-11 w-11 items-center justify-center rounded-xl", report.color === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", report.color === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", report.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", report.color === "violet" && "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300")}><report.icon size={21} /></span>
+              <span className={cn("flex h-11 w-11 items-center justify-center rounded-xl", report.color === "indigo" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300", report.color === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", report.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", report.color === "violet" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300")}><report.icon size={21} /></span>
               <Badge tone="slate" className="px-2 py-0.5 text-[9px]">{report.meta}</Badge>
             </div>
             <h2 className="mt-4 font-display text-sm font-semibold text-slate-900 dark:text-white">{report.title}</h2>
@@ -215,7 +215,7 @@ export default function ReportsView({ documents, contracts, audit, demoData, onT
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <section className="card p-5 sm:p-6 xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><BarChart3 size={19} /></span><div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Engagements par service</h2><p className="text-[11px] text-slate-400">Contrats actifs et à renouveler</p></div></div>
+            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><BarChart3 size={19} /></span><div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Engagements par service</h2><p className="text-[11px] text-slate-400">Contrats actifs et à renouveler</p></div></div>
             <div className="text-right"><p className="font-display text-lg font-bold text-slate-900 dark:text-white">{fmtMoney(deptAmounts.reduce((s, d) => s + d.amount, 0), "GNF", true)}</p><p className="text-[10px] text-slate-400">Montant total engagé</p></div>
           </div>
           <div className="mt-5 h-[290px]">
@@ -232,14 +232,14 @@ export default function ReportsView({ documents, contracts, audit, demoData, onT
         </section>
 
         <section className="card p-5 sm:p-6">
-          <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"><Send size={19} /></span><div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Envois programmés</h2><p className="text-[11px] text-slate-400">Préférences locales · service d’envoi non connecté</p></div></div>
+          <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><Send size={19} /></span><div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Envois programmés</h2><p className="text-[11px] text-slate-400">Préférences locales · service d’envoi non connecté</p></div></div>
           <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
             <Toggle checked={schedule.weekly} onChange={(value) => setSchedule((prev) => ({ ...prev, weekly: value }))} label="Synthèse hebdomadaire" description="Lundi à 07:00 · Direction" />
             <Toggle checked={schedule.monthly} onChange={(value) => setSchedule((prev) => ({ ...prev, monthly: value }))} label="Reporting mensuel" description="1er du mois · Responsables" />
             <Toggle checked={schedule.quarterly} onChange={(value) => setSchedule((prev) => ({ ...prev, quarterly: value }))} label="Rapport trimestriel" description="Direction générale" />
           </div>
           <div className="mt-4 rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/60">
-            <div className="flex items-center gap-2"><Mail size={14} className="text-indigo-500" /><p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">Prochain créneau théorique</p></div>
+            <div className="flex items-center gap-2"><Mail size={14} className="text-brand-700" /><p className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">Prochain créneau théorique</p></div>
             <p className="mt-1.5 text-[10.5px] capitalize text-slate-400">{nextSend}</p>
             <p className="mt-0.5 text-[10.5px] text-slate-400">Destinataires à configurer · Format PDF + Excel</p>
             <p className="mt-2 border-t border-slate-200 pt-2 text-[9.5px] leading-relaxed text-amber-600 dark:border-slate-700 dark:text-amber-400">Aucun e-mail n’est envoyé tant qu’un service de messagerie n’est pas raccordé.</p>

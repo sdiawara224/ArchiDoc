@@ -26,7 +26,7 @@ export default function BarChartCard({ data, dark, className }: BarChartCardProp
     <section className={cn("card flex h-full flex-col p-5 sm:p-6", className)} aria-label="Volume par catégorie">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">
             <BarChart3 size={19} strokeWidth={2.2} />
           </span>
           <div>
@@ -36,7 +36,7 @@ export default function BarChartCard({ data, dark, className }: BarChartCardProp
             <p className="text-xs text-slate-400 dark:text-slate-500">Document déposés — selon le filtre</p>
           </div>
         </div>
-        <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-600 dark:bg-violet-500/12 dark:text-violet-300">
+        <span className="rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:bg-brand-400/12 dark:text-brand-300">
           {new Intl.NumberFormat("fr-FR").format(total)} documents
         </span>
       </div>
@@ -52,8 +52,8 @@ export default function BarChartCard({ data, dark, className }: BarChartCardProp
             <BarChart data={data} layout="vertical" margin={{ top: 4, right: 34, left: 4, bottom: 4 }} barCategoryGap={13}>
               <defs>
                 <linearGradient id={`barGrad-${gid}`} x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor={dark ? "#818cf8" : "#6366f1"} />
-                  <stop offset="100%" stopColor={dark ? "#c084fc" : "#a855f7"} />
+                  <stop offset="0%" stopColor="var(--chart-brand)" />
+                  <stop offset="100%" stopColor="var(--chart-brand-soft)" />
                 </linearGradient>
               </defs>
               <CartesianGrid horizontal={false} stroke={grid} strokeDasharray="3 6" />
@@ -66,7 +66,7 @@ export default function BarChartCard({ data, dark, className }: BarChartCardProp
                 tickLine={false}
                 tick={{ fill: tick, fontSize: 12, fontWeight: 500 }}
               />
-              <Tooltip content={<ChartTooltip />} cursor={{ fill: dark ? "rgba(129, 140, 248, 0.08)" : "rgba(99, 102, 241, 0.06)" }} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: dark ? "rgba(255, 204, 8, 0.08)" : "rgba(154, 123, 0, 0.07)" }} />
               <Bar
                 dataKey="count"
                 name="Documents"

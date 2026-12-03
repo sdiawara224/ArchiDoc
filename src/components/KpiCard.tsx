@@ -7,8 +7,8 @@ export type Accent = "indigo" | "emerald" | "amber" | "sky";
 
 const ACCENTS: Record<Accent, { tile: string; ring: string }> = {
   indigo: {
-    tile: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300",
-    ring: "from-indigo-500 to-violet-500",
+    tile: "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300",
+    ring: "from-brand-400 to-brand-500",
   },
   emerald: {
     tile: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",

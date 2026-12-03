@@ -625,8 +625,8 @@ export default function App() {
     return (
       <div className="page-bg flex min-h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-xl shadow-indigo-600/25"><Database size={26} /></span>
-          <Loader2 size={22} className="animate-spin text-indigo-500" />
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-500 text-black shadow-xl shadow-brand-600/25"><Database size={26} /></span>
+          <Loader2 size={22} className="animate-spin text-brand-700 dark:text-brand-300" />
           <p className="text-xs font-medium text-slate-500">Connexion à l’espace sécurisé…</p>
         </div>
       </div>
@@ -673,23 +673,23 @@ export default function App() {
 
         <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
           {backendActive && dataLoading && (
-            <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-2.5 text-[11px] font-medium text-indigo-700 dark:border-indigo-500/20 dark:bg-indigo-500/[0.07] dark:text-indigo-300">
+            <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-brand-100 bg-brand-50/70 px-4 py-2.5 text-[11px] font-medium text-brand-800 dark:border-brand-500/20 dark:bg-brand-400/[0.07] dark:text-brand-300">
               <Loader2 size={14} className="animate-spin" /> Synchronisation avec Supabase…
             </div>
           )}
 
           {backendActive && profile?.role === "admin" && !dataLoading && !seedHidden && documents.length === 0 && contracts.length === 0 && (
-            <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 p-4 dark:border-indigo-500/25 dark:from-indigo-500/[0.08] dark:to-violet-500/[0.06] sm:flex-row sm:items-center">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm dark:bg-slate-800 dark:text-indigo-300"><Database size={19} /></span>
+            <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-brand-50 p-4 dark:border-brand-500/25 dark:from-brand-400/[0.08] dark:to-brand-500/[0.06] sm:flex-row sm:items-center">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-brand-700 shadow-sm dark:bg-slate-800 dark:text-brand-300"><Database size={19} /></span>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-indigo-950 dark:text-indigo-100">Votre espace Supabase est prêt</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-indigo-700/80 dark:text-indigo-300/70">Importez le jeu de démonstration pour retrouver les documents, contrats, alertes et journaux déjà préparés.</p>
+                <p className="text-xs font-bold text-brand-950 dark:text-brand-100">Votre espace Supabase est prêt</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-brand-800/80 dark:text-brand-300/70">Importez le jeu de démonstration pour retrouver les documents, contrats, alertes et journaux déjà préparés.</p>
               </div>
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="primary" onClick={importDemoData} disabled={seedBusy}>
                   {seedBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Importer les données
                 </Button>
-                <button type="button" onClick={() => setSeedHidden(true)} className="flex h-8 w-8 items-center justify-center rounded-lg text-indigo-400 hover:bg-white/70 hover:text-indigo-700 dark:hover:bg-slate-800" aria-label="Masquer"><X size={15} /></button>
+                <button type="button" onClick={() => setSeedHidden(true)} className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-600 hover:bg-white/70 hover:text-brand-800 dark:hover:bg-slate-800" aria-label="Masquer"><X size={15} /></button>
               </div>
             </div>
           )}
@@ -796,7 +796,7 @@ function ShareDialog({ document, onClose, onToast, onShareAudit }: { document: A
       footer={<><Button variant="secondary" onClick={onClose}>Fermer</Button><Button variant="primary" onClick={copy}><Copy size={15} /> Copier le lien de démonstration</Button></>}
     >
       <div className="space-y-4 p-5 sm:p-6">
-        <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><Share2 size={19} /></span><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{document.title}</p><p className="mt-0.5 font-mono text-[9.5px] text-slate-400">{document.reference}</p></div><Badge tone="amber" className="ml-auto">{document.confidentiality}</Badge></div>
+        <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><Share2 size={19} /></span><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{document.title}</p><p className="mt-0.5 font-mono text-[9.5px] text-slate-400">{document.reference}</p></div><Badge tone="amber" className="ml-auto">{document.confidentiality}</Badge></div>
         <Field label="Lien de démonstration"><div className="flex gap-2"><Input readOnly value={link} className="font-mono !text-[10px]" /><Button variant="secondary" size="icon" onClick={copy} aria-label="Copier le lien de démonstration"><Copy size={15} /></Button></div></Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Expiration du lien"><select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] dark:border-slate-700 dark:bg-slate-900"><option value="1">24 heures</option><option value="7">7 jours</option><option value="30">30 jours</option></select></Field>

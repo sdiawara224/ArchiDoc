@@ -129,10 +129,10 @@ export default function Header({
         <button
           type="button"
           onClick={onOpenSearch}
-          className="group mx-auto hidden h-10 w-full max-w-md items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white/80 px-3.5 text-left shadow-sm transition-all hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/5 md:flex dark:border-slate-700/70 dark:bg-slate-800/50 dark:hover:border-indigo-500/50"
+          className="group mx-auto hidden h-10 w-full max-w-md items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white/80 px-3.5 text-left shadow-sm transition-all hover:border-brand-300 hover:shadow-md hover:shadow-brand-500/5 md:flex dark:border-slate-700/70 dark:bg-slate-800/50 dark:hover:border-brand-500/50"
           aria-label="Ouvrir la recherche globale"
         >
-          <Search size={16} className="text-slate-400 transition-colors group-hover:text-indigo-500" />
+          <Search size={16} className="text-slate-400 transition-colors group-hover:text-brand-700" />
           <span className="flex-1 truncate text-xs text-slate-400">Rechercher un document, un contrat, un tiers…</span>
           <kbd className="flex items-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-900">
             <Command size={10} /> K
@@ -143,7 +143,7 @@ export default function Header({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-white hover:text-indigo-600 md:hidden dark:text-slate-400 dark:hover:bg-slate-800"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-white hover:text-brand-700 md:hidden dark:text-slate-400 dark:hover:bg-slate-800"
             aria-label="Rechercher"
           >
             <Search size={19} />
@@ -160,7 +160,7 @@ export default function Header({
             role="switch"
             aria-checked={dark}
             aria-label={dark ? "Activer le mode clair" : "Activer le mode sombre"}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:border-slate-200 hover:bg-white hover:text-indigo-600 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-indigo-300"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:border-slate-200 hover:bg-white hover:text-brand-700 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-brand-300"
           >
             {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
@@ -173,7 +173,7 @@ export default function Header({
                 setNewOpen(false);
                 setUserOpen(false);
               }}
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:border-slate-200 hover:bg-white hover:text-indigo-600 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-indigo-300"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:border-slate-200 hover:bg-white hover:text-brand-700 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-brand-300"
               aria-label={`${unread.length} alertes non traitées`}
               aria-expanded={notificationsOpen}
             >
@@ -193,7 +193,7 @@ export default function Header({
                     <p className="text-[11px] text-slate-400">{unread.length} alerte{unread.length > 1 ? "s" : ""} à traiter</p>
                   </div>
                   {unread.length > 0 && (
-                    <button type="button" onClick={onMarkAllAlerts} className="flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400">
+                    <button type="button" onClick={onMarkAllAlerts} className="flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-800 dark:text-brand-300">
                       <CheckCheck size={13} /> Tout traiter
                     </button>
                   )}
@@ -208,7 +208,7 @@ export default function Header({
                         onClick={() => openAlert(alert)}
                         className={cn(
                           "flex w-full gap-3 border-b border-slate-50 px-4 py-3.5 text-left transition-colors last:border-0 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60",
-                          !alert.treated && "bg-indigo-50/35 dark:bg-indigo-500/[0.035]"
+                          !alert.treated && "bg-brand-50/35 dark:bg-brand-400/[0.035]"
                         )}
                       >
                         <span className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", alert.priority === "Critique" ? "bg-rose-50 text-rose-500 dark:bg-rose-500/15" : alert.priority === "Haute" ? "bg-amber-50 text-amber-500 dark:bg-amber-500/15" : "bg-sky-50 text-sky-500 dark:bg-sky-500/15")}>
@@ -217,7 +217,7 @@ export default function Header({
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-2">
                             <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{contract?.title ?? "Contrat"}</span>
-                            {!alert.treated && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500" />}
+                            {!alert.treated && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-400" />}
                           </span>
                           <span className="mt-0.5 line-clamp-2 block text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{alert.message}</span>
                           <span className="mt-1.5 flex items-center gap-2 text-[10px] text-slate-400">
@@ -235,7 +235,7 @@ export default function Header({
                     setNotificationsOpen(false);
                     onNavigate("alerts");
                   }}
-                  className="w-full border-t border-slate-100 bg-slate-50/70 py-3 text-center text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:border-slate-700/60 dark:bg-slate-900/30 dark:text-indigo-400"
+                  className="w-full border-t border-slate-100 bg-slate-50/70 py-3 text-center text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:border-slate-700/60 dark:bg-slate-900/30 dark:text-brand-300"
                 >
                   Voir toutes les alertes
                 </button>
@@ -251,7 +251,7 @@ export default function Header({
                 setNotificationsOpen(false);
                 setUserOpen(false);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 text-xs font-semibold text-white shadow-lg shadow-indigo-600/20 transition-all hover:brightness-110 active:scale-[0.97] sm:px-3.5"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-brand-400 to-brand-500 px-3 text-xs font-semibold text-black shadow-lg shadow-brand-600/20 transition-all hover:brightness-110 active:scale-[0.97] sm:px-3.5"
               aria-expanded={newOpen}
             >
               <Plus size={16} strokeWidth={2.5} />
@@ -268,7 +268,7 @@ export default function Header({
                   }}
                   className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><Plus size={16} /></span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><Plus size={16} /></span>
                   <span><span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">Verser un document</span><span className="text-[10px] text-slate-400">Import, OCR et indexation</span></span>
                 </button>
                 <button
@@ -279,7 +279,7 @@ export default function Header({
                   }}
                   className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"><FileSignature size={16} /></span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><FileSignature size={16} /></span>
                   <span><span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">Créer un contrat</span><span className="text-[10px] text-slate-400">Fiche et circuit de validation</span></span>
                 </button>
               </div>
@@ -308,7 +308,7 @@ export default function Header({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{displayUser.name}</p>
                     <p className="truncate text-[11px] text-slate-400">{displayUser.email}</p>
-                    <p className="mt-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">{displayUser.role}</p>
+                    <p className="mt-1 text-[10px] font-semibold text-brand-700 dark:text-brand-300">{displayUser.role}</p>
                   </div>
                 </div>
                 <div className="p-1.5">

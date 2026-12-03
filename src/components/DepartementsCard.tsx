@@ -13,11 +13,11 @@ interface DepartementsCardProps {
 }
 
 const PALETTE = [
-  "from-indigo-500 to-violet-500",
+  "from-brand-400 to-brand-500",
   "from-sky-500 to-cyan-500",
   "from-emerald-500 to-teal-500",
   "from-amber-500 to-orange-500",
-  "from-fuchsia-500 to-pink-500",
+  "from-brand-400 to-pink-500",
   "from-slate-400 to-slate-500",
 ];
 

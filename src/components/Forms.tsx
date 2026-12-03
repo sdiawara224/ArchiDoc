@@ -208,23 +208,23 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast, contractId,
     >
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="space-y-5 p-5 sm:p-6">
-          {contractId && <p className="rounded-xl border border-violet-200 bg-violet-50/70 px-3.5 py-2.5 text-[11px] text-violet-700 dark:border-violet-500/20 dark:bg-violet-500/[0.07] dark:text-violet-300">Cette pièce sera rattachée au contrat ouvert après son versement.</p>}
+          {contractId && <p className="rounded-xl border border-brand-200 bg-brand-50/70 px-3.5 py-2.5 text-[11px] text-brand-800 dark:border-brand-500/20 dark:bg-brand-400/[0.07] dark:text-brand-300">Cette pièce sera rattachée au contrat ouvert après son versement.</p>}
           <div
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); selectFile(e.dataTransfer.files[0] ?? null); }}
-            className={cn("relative rounded-2xl border-2 border-dashed p-6 text-center transition-all", dragging ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10" : file ? "border-emerald-300 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/[0.05]" : "border-slate-300 bg-slate-50/60 hover:border-indigo-300 hover:bg-indigo-50/30 dark:border-slate-700 dark:bg-slate-900/30")}
+            className={cn("relative rounded-2xl border-2 border-dashed p-6 text-center transition-all", dragging ? "border-brand-500 bg-brand-50/70 dark:bg-brand-400/10" : file ? "border-emerald-300 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/[0.05]" : "border-slate-300 bg-slate-50/60 hover:border-brand-300 hover:bg-brand-50/30 dark:border-slate-700 dark:bg-slate-900/30")}
           >
             <input ref={inputRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.webp,.eml,.dwg,.dxf" onChange={(e) => { selectFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
             {file ? (
               <div className="flex items-center gap-4 text-left">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15"><FileCheck2 size={23} /></span>
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{file.name}</p><p className="mt-0.5 text-[11px] text-slate-400">{(file.size / 1024 / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Mo · {format} · Prêt à verser</p><button type="button" onClick={() => inputRef.current?.click()} className="mt-1.5 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400">Choisir un autre fichier</button></div>
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{file.name}</p><p className="mt-0.5 text-[11px] text-slate-400">{(file.size / 1024 / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Mo · {format} · Prêt à verser</p><button type="button" onClick={() => inputRef.current?.click()} className="mt-1.5 text-[11px] font-semibold text-brand-700 hover:underline dark:text-brand-300">Choisir un autre fichier</button></div>
                 <button type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-rose-500 dark:hover:bg-slate-800" aria-label="Retirer le fichier"><X size={16} /></button>
               </div>
             ) : (
               <>
-                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><UploadCloud size={26} strokeWidth={1.7} /></span>
+                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><UploadCloud size={26} strokeWidth={1.7} /></span>
                 <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">Glissez-déposez votre fichier ici</p>
                 <p className="mt-1 text-[11px] text-slate-400">PDF, Word, Excel, images, e-mails ou plans · 100 Mo maximum</p>
                 <Button variant="secondary" size="sm" className="mt-4" onClick={() => inputRef.current?.click()}>Parcourir les fichiers</Button>
@@ -245,7 +245,7 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast, contractId,
         </div>
 
         <aside className="space-y-4 border-t border-slate-100 bg-slate-50/70 p-5 dark:border-slate-800 dark:bg-slate-900/20 lg:border-l lg:border-t-0">
-          <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Aperçu du versement</p><p className="mt-2 font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">{reference}</p><p className="mt-1 text-[10px] text-slate-400">Numérotation automatique</p></div>
+          <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Aperçu du versement</p><p className="mt-2 font-mono text-[11px] font-semibold text-brand-700 dark:text-brand-300">{reference}</p><p className="mt-1 text-[10px] text-slate-400">Numérotation automatique</p></div>
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800/50">
             {[{ icon: ScanText, label: "OCR", value: ocr ? "Français + anglais" : "Désactivé", active: ocr }, { icon: Fingerprint, label: "Intégrité", value: "SHA-256 + horodatage", active: true }, { icon: ShieldCheck, label: "Conservation", value: "PDF/A + original", active: true }, { icon: FileCheck2, label: "Doublons", value: "Détection automatique", active: true }].map((item) => {
               const content = <><span className={cn("flex h-7 w-7 items-center justify-center rounded-lg", item.active ? "bg-emerald-50 text-emerald-500 dark:bg-emerald-500/15" : "bg-slate-100 text-slate-400 dark:bg-slate-800")}><item.icon size={13} /></span><span className="min-w-0 flex-1"><span className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-200">{item.label}</span><span className="block truncate text-[9px] text-slate-400">{item.value}</span></span>{item.active && <CheckCircle2 size={13} className="text-emerald-500" />}</>;
@@ -256,7 +256,7 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast, contractId,
               );
             })}
           </div>
-          <div className="flex items-start gap-2 rounded-xl bg-indigo-50/70 p-3 text-[10px] leading-relaxed text-indigo-700 dark:bg-indigo-500/[0.07] dark:text-indigo-300"><Sparkles size={14} className="mt-0.5 shrink-0" /><p>L’IA proposera un classement et des métadonnées après l’analyse. <strong>Validation humaine obligatoire.</strong></p></div>
+          <div className="flex items-start gap-2 rounded-xl bg-brand-50/70 p-3 text-[10px] leading-relaxed text-brand-800 dark:bg-brand-400/[0.07] dark:text-brand-300"><Sparkles size={14} className="mt-0.5 shrink-0" /><p>L’IA proposera un classement et des métadonnées après l’analyse. <strong>Validation humaine obligatoire.</strong></p></div>
         </aside>
       </div>
     </Modal>
@@ -369,7 +369,7 @@ export function NewContractModal({ open, onClose, onCreate, onToast, currentUser
           </div>
 
           <div className="border-t border-slate-100 pt-5 dark:border-slate-800">
-            <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><CalendarClock size={15} className="text-indigo-500" /> Durées & reconduction</h3>
+            <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><CalendarClock size={15} className="text-brand-700" /> Durées & reconduction</h3>
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Date d’effet" required><Input type="date" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></Field>
               <Field label="Durée (mois)" required><Input type="number" min="1" step="1" value={duration} onChange={(e) => setDuration(e.target.value)} /></Field>
@@ -381,13 +381,13 @@ export function NewContractModal({ open, onClose, onCreate, onToast, currentUser
         </div>
 
         <aside className="space-y-4 border-t border-slate-100 bg-slate-50/70 p-5 dark:border-slate-800 dark:bg-slate-900/20 lg:border-l lg:border-t-0">
-          <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Fiche générée</p><p className="mt-2 font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">{reference}</p></div>
-          <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 p-4 text-white"><p className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">Engagement</p><p className="mt-1.5 font-display text-xl font-bold">{fmtMoney(Math.max(0, Number(amount) || 0), currency, true)}</p><p className="mt-1 text-[10px] text-slate-400">{paymentTerms}</p></div>
+          <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Fiche générée</p><p className="mt-2 font-mono text-[11px] font-semibold text-brand-700 dark:text-brand-300">{reference}</p></div>
+          <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-brand-950 p-4 text-white"><p className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">Engagement</p><p className="mt-1.5 font-display text-xl font-bold">{fmtMoney(Math.max(0, Number(amount) || 0), currency, true)}</p><p className="mt-1 text-[10px] text-slate-400">{paymentTerms}</p></div>
           <div className="space-y-3">
             <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-800/50"><div className="flex items-center gap-2"><CalendarClock size={14} className="text-sky-500" /><p className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">Date de fin calculée</p></div><p className="mt-1.5 text-xs font-bold capitalize text-slate-800 dark:text-slate-100">{fmtDateLong(endDate)}</p></div>
             <div className="rounded-xl border border-rose-200/70 bg-rose-50/50 p-3.5 dark:border-rose-500/20 dark:bg-rose-500/[0.05]"><div className="flex items-center gap-2"><BellRing size={14} className="text-rose-500" /><p className="text-[10px] font-semibold text-rose-600 dark:text-rose-300">Date limite de préavis</p></div><p className="mt-1.5 text-xs font-bold capitalize text-slate-800 dark:text-slate-100">{fmtDateLong(noticeDeadline)}</p><p className="mt-1 text-[9.5px] text-rose-500">Fin − {noticeNumber} jours</p></div>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-800/50"><p className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300"><BellRing size={13} className="text-indigo-500" /> Alertes automatiques</p><div className="mt-2.5 flex flex-wrap gap-1.5">{alertRules.delays.map((d) => <Badge key={d} tone="indigo" className="px-2 py-1 text-[9px]">J-{d}</Badge>)}</div><p className="mt-2 text-[9.5px] leading-relaxed text-slate-400">{reminderChannels} · Escalade selon les règles configurées.</p></div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-800/50"><p className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300"><BellRing size={13} className="text-brand-700" /> Alertes automatiques</p><div className="mt-2.5 flex flex-wrap gap-1.5">{alertRules.delays.map((d) => <Badge key={d} tone="indigo" className="px-2 py-1 text-[9px]">J-{d}</Badge>)}</div><p className="mt-2 text-[9.5px] leading-relaxed text-slate-400">{reminderChannels} · Escalade selon les règles configurées.</p></div>
           <div className="flex items-start gap-2 rounded-xl bg-amber-50/70 p-3 text-[10px] leading-relaxed text-amber-700 dark:bg-amber-500/[0.07] dark:text-amber-300"><Info size={14} className="mt-0.5 shrink-0" /><p>Le contrat sera créé au statut <strong>Brouillon</strong>. Vous pourrez ensuite le soumettre au circuit de validation.</p></div>
         </aside>
       </div>

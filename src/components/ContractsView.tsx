@@ -145,7 +145,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
           { label: "Préavis dépassés", value: String(overdueNotices), sub: overdueNotices > 0 ? "Escalade en cours" : "Aucun retard", icon: ShieldAlert, tone: "rose" },
         ].map((item) => (
           <div key={item.label} className="card flex items-center gap-3 p-4">
-            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", item.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", item.tone === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", item.tone === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", item.tone === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300")}>
+            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", item.tone === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", item.tone === "amber" && "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", item.tone === "indigo" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300", item.tone === "rose" && "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300")}>
               <item.icon size={19} />
             </span>
             <div className="min-w-0">
@@ -178,11 +178,11 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
                 role="tab"
                 aria-selected={tab === item.id}
                 onClick={() => { setTab(item.id); setPage(1); }}
-                className={cn("relative flex shrink-0 items-center gap-2 px-3.5 py-3 text-xs font-semibold transition-colors", tab === item.id ? "text-indigo-600 dark:text-indigo-400" : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200")}
+                className={cn("relative flex shrink-0 items-center gap-2 px-3.5 py-3 text-xs font-semibold transition-colors", tab === item.id ? "text-brand-700 dark:text-brand-300" : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200")}
               >
                 {item.label}
-                <span className={cn("rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums", tab === item.id ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300" : "bg-slate-100 text-slate-400 dark:bg-slate-800")}>{counts[item.id]}</span>
-                {tab === item.id && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />}
+                <span className={cn("rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums", tab === item.id ? "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300" : "bg-slate-100 text-slate-400 dark:bg-slate-800")}>{counts[item.id]}</span>
+                {tab === item.id && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-brand-400 dark:bg-brand-400" />}
               </button>
             ))}
           </div>
@@ -193,7 +193,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setPage(1); }}
                 placeholder="Référence, objet, tiers, responsable…"
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-9 text-[13px] outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-9 text-[13px] outline-none focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white"
                 aria-label="Rechercher un contrat"
               />
               {query && <button type="button" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}
@@ -249,11 +249,11 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
                     <tr key={contract.id} className="group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/30">
                       <td className="max-w-[350px] px-5 py-4 sm:px-6">
                         <button type="button" onClick={() => onOpenContract(contract)} className="flex w-full items-center gap-3 text-left">
-                          <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", contract.status === "À renouveler" ? "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300" : "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300")}>
+                          <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", contract.status === "À renouveler" ? "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300" : "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300")}>
                             <FileSignature size={18} />
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-xs font-semibold text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{contract.title}</span>
+                            <span className="block truncate text-xs font-semibold text-slate-800 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">{contract.title}</span>
                             <span className="mt-1 flex items-center gap-2">
                               <span className="font-mono text-[9.5px] text-slate-400">{contract.reference}</span>
                               <span className="text-slate-300 dark:text-slate-600">·</span>
@@ -283,8 +283,8 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
                       <td className="px-3 py-4"><ContractStatusBadge status={contract.status} /></td>
                       <td className="px-5 py-4 text-right sm:px-6">
                         <div className="flex items-center justify-end gap-1">
-                          <button type="button" onClick={() => onOpenContract(contract)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label="Consulter le contrat"><Eye size={15} /></button>
-                          <button type="button" onClick={() => onCreateAlert(contract)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label={`Créer une alerte pour ${contract.title}`}><CalendarClock size={15} /></button>
+                          <button type="button" onClick={() => onOpenContract(contract)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10 dark:hover:text-brand-300" aria-label="Consulter le contrat"><Eye size={15} /></button>
+                          <button type="button" onClick={() => onCreateAlert(contract)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10 dark:hover:text-brand-300" aria-label={`Créer une alerte pour ${contract.title}`}><CalendarClock size={15} /></button>
                         </div>
                       </td>
                     </tr>
@@ -300,7 +300,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
             <p className="text-[11px] text-slate-400">Affichage de <span className="font-semibold text-slate-600 dark:text-slate-300">{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)}</span> sur <span className="font-semibold text-slate-600 dark:text-slate-300">{filtered.length}</span> contrats</p>
             <div className="flex items-center gap-1.5">
               <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 disabled:opacity-40 dark:border-slate-700"><ChevronLeft size={15} /></button>
-              {paginationWindow(currentPage, totalPages).map((p, index) => p === "gap" ? <span key={`gap-${index}`} className="px-1 text-xs text-slate-400">…</span> : <button key={p} type="button" onClick={() => setPage(p)} className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold", p === currentPage ? "bg-indigo-600 text-white" : "border border-slate-200 text-slate-500 dark:border-slate-700")} aria-current={p === currentPage ? "page" : undefined}>{p}</button>)}
+              {paginationWindow(currentPage, totalPages).map((p, index) => p === "gap" ? <span key={`gap-${index}`} className="px-1 text-xs text-slate-400">…</span> : <button key={p} type="button" onClick={() => setPage(p)} className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold", p === currentPage ? "bg-brand-400 text-black" : "border border-slate-200 text-slate-500 dark:border-slate-700")} aria-current={p === currentPage ? "page" : undefined}>{p}</button>)}
               <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 disabled:opacity-40 dark:border-slate-700"><ChevronRight size={15} /></button>
             </div>
           </div>
@@ -314,7 +314,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
           { icon: FileText, title: "Dossier contractuel complet", text: "Contrat signé, avenants, garanties, livrables et procès-verbaux réunis au même endroit." },
         ].map((item) => (
           <div key={item.title} className="flex gap-3 rounded-2xl border border-slate-200/80 bg-white/60 p-4 dark:border-slate-800 dark:bg-slate-900/20">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><item.icon size={17} /></span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><item.icon size={17} /></span>
             <div><p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{item.title}</p><p className="mt-1 text-[10.5px] leading-relaxed text-slate-400">{item.text}</p></div>
           </div>
         ))}

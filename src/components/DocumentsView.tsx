@@ -290,7 +290,7 @@ export default function DocumentsView({
           { label: "Volume conservé", value: demoData ? "2,4 To" : volumeLabel, detail: demoData ? "Copie hors site à jour" : "Volume des fichiers versés", icon: HardDrive, color: "emerald" },
         ].map((stat) => (
           <div key={stat.label} className="card flex items-center gap-3 p-4">
-            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.color === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.color === "sky" && "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300", stat.color === "violet" && "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300", stat.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300")}>
+            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.color === "indigo" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300", stat.color === "sky" && "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300", stat.color === "violet" && "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300", stat.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300")}>
               <stat.icon size={19} />
             </span>
             <div className="min-w-0">
@@ -344,20 +344,20 @@ export default function DocumentsView({
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setPage(1); }}
                 placeholder="Rechercher par titre, référence, tiers, mot-clé OCR…"
-                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-10 text-[13px] outline-none transition-all placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white dark:focus:bg-slate-900"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-10 text-[13px] outline-none transition-all placeholder:text-slate-400 focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white dark:focus:bg-slate-900"
                 aria-label="Rechercher dans les documents"
               />
               {query && <button type="button" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Effacer la recherche"><X size={15} /></button>}
             </div>
             <div className="flex gap-2">
               <Button variant={filtersOpen || activeFilterCount > 0 ? "subtle" : "secondary"} onClick={() => setFiltersOpen((v) => !v)} className="flex-1 lg:flex-none">
-                <SlidersHorizontal size={15} /> Filtres {activeFilterCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] text-white">{activeFilterCount}</span>}
+                <SlidersHorizontal size={15} /> Filtres {activeFilterCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-400 px-1 text-[10px] text-black">{activeFilterCount}</span>}
               </Button>
               <Button variant="secondary" onClick={saveSearch} title="Enregistrer cette recherche"><Bookmark size={15} /><span className="hidden sm:inline">Enregistrer</span></Button>
-              {savedAvailable && <Button variant="ghost" onClick={loadSavedSearch} title="Charger la recherche favorite"><Bookmark size={15} className="text-indigo-500" /><span className="hidden xl:inline">Favorite</span></Button>}
+              {savedAvailable && <Button variant="ghost" onClick={loadSavedSearch} title="Charger la recherche favorite"><Bookmark size={15} className="text-brand-700 dark:text-brand-300" /><span className="hidden xl:inline">Favorite</span></Button>}
               <div className="hidden rounded-xl border border-slate-200 bg-slate-50 p-0.5 sm:flex dark:border-slate-700 dark:bg-slate-800">
-                <button type="button" onClick={() => setLayout("list")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "list" ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400")} aria-label="Vue liste" aria-pressed={layout === "list"}><LayoutList size={16} /></button>
-                <button type="button" onClick={() => setLayout("grid")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "grid" ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400")} aria-label="Vue grille" aria-pressed={layout === "grid"}><Grid2X2 size={16} /></button>
+                <button type="button" onClick={() => setLayout("list")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "list" ? "bg-white text-brand-700 shadow-sm dark:bg-slate-700 dark:text-brand-300" : "text-slate-400")} aria-label="Vue liste" aria-pressed={layout === "list"}><LayoutList size={16} /></button>
+                <button type="button" onClick={() => setLayout("grid")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "grid" ? "bg-white text-brand-700 shadow-sm dark:bg-slate-700 dark:text-brand-300" : "text-slate-400")} aria-label="Vue grille" aria-pressed={layout === "grid"}><Grid2X2 size={16} /></button>
               </div>
             </div>
           </div>
@@ -391,9 +391,9 @@ export default function DocumentsView({
         </div>
 
         {selected.length > 0 && (
-          <div className="flex animate-fade-up flex-wrap items-center gap-3 border-b border-indigo-100 bg-indigo-50/70 px-5 py-3 dark:border-indigo-500/15 dark:bg-indigo-500/[0.07]">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-[11px] font-bold text-white">{selected.length}</span>
-            <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">document{selected.length > 1 ? "s" : ""} sélectionné{selected.length > 1 ? "s" : ""}</span>
+          <div className="flex animate-fade-up flex-wrap items-center gap-3 border-b border-brand-100 bg-brand-50/70 px-5 py-3 dark:border-brand-500/15 dark:bg-brand-400/[0.07]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-brand-400 text-[11px] font-bold text-black">{selected.length}</span>
+            <span className="text-xs font-semibold text-brand-900 dark:text-brand-200">document{selected.length > 1 ? "s" : ""} sélectionné{selected.length > 1 ? "s" : ""}</span>
             <div className="ml-auto flex gap-2">
               <Button size="sm" variant="secondary" onClick={downloadSelectionZip} disabled={exporting}><FileArchive size={14} /> {exporting ? "Préparation du ZIP…" : "Télécharger en ZIP"}</Button>
               <Button size="sm" variant="secondary" onClick={() => {
@@ -422,7 +422,7 @@ export default function DocumentsView({
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:border-slate-800 dark:bg-slate-800/30">
                   <th className="w-12 px-5 py-3">
-                    <button type="button" role="checkbox" aria-checked={allSelected} onClick={() => setSelected(allSelected ? [] : pageItems.map((d) => d.id))} className={cn("flex h-[17px] w-[17px] items-center justify-center rounded-md border", allSelected ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800")} aria-label="Tout sélectionner">
+                    <button type="button" role="checkbox" aria-checked={allSelected} onClick={() => setSelected(allSelected ? [] : pageItems.map((d) => d.id))} className={cn("flex h-[17px] w-[17px] items-center justify-center rounded-md border", allSelected ? "border-brand-600 bg-brand-400 text-black" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800")} aria-label="Tout sélectionner">
                       {allSelected && <Check size={11} strokeWidth={3} />}
                     </button>
                   </th>
@@ -439,9 +439,9 @@ export default function DocumentsView({
                 {pageItems.map((doc) => {
                   const isSelected = selected.includes(doc.id);
                   return (
-                    <tr key={doc.id} className={cn("group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/30", isSelected && "bg-indigo-50/40 dark:bg-indigo-500/[0.04]")}>
+                    <tr key={doc.id} className={cn("group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/30", isSelected && "bg-brand-50/40 dark:bg-brand-400/[0.04]")}>
                       <td className="px-5 py-3.5">
-                        <button type="button" role="checkbox" aria-checked={isSelected} onClick={() => toggleSelected(doc.id)} className={cn("flex h-[17px] w-[17px] items-center justify-center rounded-md border", isSelected ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800")} aria-label={`Sélectionner ${doc.title}`}>
+                        <button type="button" role="checkbox" aria-checked={isSelected} onClick={() => toggleSelected(doc.id)} className={cn("flex h-[17px] w-[17px] items-center justify-center rounded-md border", isSelected ? "border-brand-600 bg-brand-400 text-black" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800")} aria-label={`Sélectionner ${doc.title}`}>
                           {isSelected && <Check size={11} strokeWidth={3} />}
                         </button>
                       </td>
@@ -450,9 +450,9 @@ export default function DocumentsView({
                           <DocumentIcon type={doc.type} size="sm" />
                           <span className="min-w-0">
                             <span className="flex items-center gap-2">
-                              <span className="truncate text-xs font-semibold text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{doc.title}</span>
+                              <span className="truncate text-xs font-semibold text-slate-800 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">{doc.title}</span>
                               {doc.legalHold && <LockKeyhole size={11} className="shrink-0 text-rose-500" aria-label="Sous gel juridique" />}
-                              {doc.ocr && <Sparkles size={11} className="shrink-0 text-indigo-400" aria-label="Texte OCR disponible" />}
+                              {doc.ocr && <Sparkles size={11} className="shrink-0 text-brand-600 dark:text-brand-300" aria-label="Texte OCR disponible" />}
                             </span>
                             <span className="mt-1 flex items-center gap-2">
                               <span className="font-mono text-[9.5px] text-slate-400">{doc.reference}</span>
@@ -471,8 +471,8 @@ export default function DocumentsView({
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="relative flex items-center justify-end gap-1">
-                          <button type="button" onClick={() => onOpenDocument(doc)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label="Consulter"><Eye size={15} /></button>
-                          <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label="Télécharger"><Download size={15} /></button>
+                          <button type="button" onClick={() => onOpenDocument(doc)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10 dark:hover:text-brand-300" aria-label="Consulter"><Eye size={15} /></button>
+                          <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10 dark:hover:text-brand-300" aria-label="Télécharger"><Download size={15} /></button>
                           <button type="button" onClick={() => setMenuId(menuId === doc.id ? null : doc.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" aria-label="Plus d’actions"><MoreHorizontal size={16} /></button>
                           {menuId === doc.id && (
                             <>
@@ -497,25 +497,25 @@ export default function DocumentsView({
         ) : (
           <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pageItems.map((doc) => (
-              <article key={doc.id} className="group rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-500/5 dark:border-slate-700/70 dark:bg-slate-800/30 dark:hover:border-indigo-500/30">
+              <article key={doc.id} className="group rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lg hover:shadow-brand-500/5 dark:border-slate-700/70 dark:bg-slate-800/30 dark:hover:border-brand-500/30">
                 <div className="flex items-start justify-between">
                   <DocumentIcon type={doc.type} size="lg" />
                   <ConfidentialityBadge level={doc.confidentiality} compact />
                 </div>
                 <button type="button" onClick={() => onOpenDocument(doc)} className="mt-4 block w-full text-left">
-                  <h3 className="line-clamp-2 min-h-10 text-[13px] font-semibold leading-relaxed text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{doc.title}</h3>
+                  <h3 className="line-clamp-2 min-h-10 text-[13px] font-semibold leading-relaxed text-slate-800 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">{doc.title}</h3>
                   <p className="mt-1 font-mono text-[9.5px] text-slate-400">{doc.reference}</p>
                 </button>
                 <div className="mt-3 flex items-center gap-2 text-[10px] text-slate-400">
                   <span>{doc.type}</span><span>·</span><span>{fmtBytes(doc.size)}</span>
-                  {doc.ocr && <Sparkles size={11} className="ml-auto text-indigo-400" />}
+                  {doc.ocr && <Sparkles size={11} className="ml-auto text-brand-600 dark:text-brand-300" />}
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-700/60">
                   <span className="text-[10px] text-slate-400">{fmtDate(doc.date)}</span>
                   <div className="flex gap-1">
-                    <button type="button" onClick={() => onOpenDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><Eye size={14} /></button>
-                    <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><Download size={14} /></button>
-                    <button type="button" onClick={() => onShareDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><Share2 size={14} /></button>
+                    <button type="button" onClick={() => onOpenDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10"><Eye size={14} /></button>
+                    <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10"><Download size={14} /></button>
+                    <button type="button" onClick={() => onShareDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10"><Share2 size={14} /></button>
                   </div>
                 </div>
               </article>
@@ -533,7 +533,7 @@ export default function DocumentsView({
               {paginationWindow(currentPage, totalPages).map((p, index) => p === "gap" ? (
                 <span key={`gap-${index}`} className="px-1 text-xs text-slate-400">…</span>
               ) : (
-                <button key={p} type="button" onClick={() => setPage(p)} className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold", p === currentPage ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20" : "border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800")} aria-current={p === currentPage ? "page" : undefined}>{p}</button>
+                <button key={p} type="button" onClick={() => setPage(p)} className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold", p === currentPage ? "bg-brand-400 text-black shadow-md shadow-brand-600/20" : "border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800")} aria-current={p === currentPage ? "page" : undefined}>{p}</button>
               ))}
               <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800" aria-label="Page suivante"><ChevronRight size={15} /></button>
             </div>
@@ -541,11 +541,11 @@ export default function DocumentsView({
         )}
       </section>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 dark:border-indigo-500/15 dark:bg-indigo-500/[0.05]">
-        <Sparkles size={17} className="mt-0.5 shrink-0 text-indigo-500" />
+      <div className="flex items-start gap-3 rounded-2xl border border-brand-100 bg-brand-50/50 p-4 dark:border-brand-500/15 dark:bg-brand-400/[0.05]">
+        <Sparkles size={17} className="mt-0.5 shrink-0 text-brand-700 dark:text-brand-300" />
         <div>
-          <p className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">Indexation OCR français & anglais activée</p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-indigo-700/70 dark:text-indigo-300/60">Les nouveaux documents sont analysés automatiquement. Les suggestions de classement et d’extraction doivent toujours être validées par un gestionnaire.</p>
+          <p className="text-xs font-semibold text-brand-900 dark:text-brand-200">Indexation OCR français & anglais activée</p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-brand-800/70 dark:text-brand-300/60">Les nouveaux documents sont analysés automatiquement. Les suggestions de classement et d’extraction doivent toujours être validées par un gestionnaire.</p>
         </div>
       </div>
     </div>

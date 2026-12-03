@@ -29,7 +29,7 @@ export default function ChartTooltip({ active, payload, label, format }: ChartTo
       )}
       <div className="space-y-1.5">
         {payload.map((entry, i) => {
-          const dot = entry.color || entry.fill || "#6366f1";
+          const dot = entry.color || entry.fill || "var(--chart-brand)";
           const name = entry.name || (entry.payload?.name as string) || "";
           return (
             <div key={i} className="flex items-center justify-between gap-6 text-[12px]">

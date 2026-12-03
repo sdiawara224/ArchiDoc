@@ -77,15 +77,15 @@ export default function Sidebar({ open, onClose, view, onNavigate, alertCount, o
           className={cn(
             "group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-all duration-200",
             active
-              ? "bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/40"
+              ? "bg-gradient-to-r from-brand-400 to-brand-500 text-black shadow-lg shadow-brand-950/40"
               : "text-slate-400 hover:bg-white/[0.055] hover:text-slate-100"
           )}
         >
-          {active && <span className="absolute -left-4 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-indigo-300" aria-hidden="true" />}
-          <Icon size={18} strokeWidth={active ? 2.3 : 1.9} className={cn("shrink-0", active ? "text-white" : "text-slate-500 group-hover:text-slate-300")} />
+          {active && <span className="absolute -left-4 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-brand-300" aria-hidden="true" />}
+          <Icon size={18} strokeWidth={active ? 2.3 : 1.9} className={cn("shrink-0", active ? "text-black" : "text-slate-500 group-hover:text-slate-300")} />
           <span className="truncate">{item.label}</span>
           {badge > 0 && (
-            <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums", active ? "bg-white/20 text-white" : "bg-rose-500/15 text-rose-300")}>
+            <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums", active ? "bg-black/10 text-black" : "bg-rose-500/15 text-rose-300")}>
               {badge}
             </span>
           )}
@@ -112,8 +112,8 @@ export default function Sidebar({ open, onClose, view, onNavigate, alertCount, o
         aria-label="Navigation principale"
       >
         <div className="flex items-center gap-3 px-5 pb-5 pt-5">
-          <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 shadow-lg shadow-indigo-950/60">
-            <Archive size={22} className="text-white" strokeWidth={2.2} />
+          <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-brand-400 via-brand-400 to-brand-500 shadow-lg shadow-brand-950/60">
+            <Archive size={22} className="text-black" strokeWidth={2.2} />
             <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0c1425] bg-emerald-400" />
           </span>
           <div className="min-w-0">
@@ -162,7 +162,7 @@ export default function Sidebar({ open, onClose, view, onNavigate, alertCount, o
         <div className="p-4 pt-2">
           <div className="rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.02] p-3.5">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-300">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-400/15 text-brand-300">
                 <HardDrive size={15} />
               </span>
               <div className="min-w-0">

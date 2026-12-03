@@ -91,7 +91,7 @@ const STATUS_CHART = [
 const validations = [
   { id: "wf-1", title: "Mission d’audit et de contrôle interne", ref: `JUR-CTR-${new Date().getFullYear()}-0071`, requester: "Mariama Condé", initials: "MC", color: "from-rose-500 to-pink-600", step: "Validation direction générale", amount: 145_000_000, due: "Aujourd’hui", urgent: true },
   { id: "wf-2", title: "Avenant n°3 — bail Kaloum", ref: `JUR-AVN-${new Date().getFullYear()}-0021`, requester: "Fatoumata Bah", initials: "FB", color: "from-sky-500 to-cyan-600", step: "Visa du responsable financier", amount: 1_200_000_000, due: "Demain", urgent: false },
-  { id: "wf-3", title: "Procédure de versement en masse", ref: `JUR-PRO-${new Date().getFullYear()}-0015`, requester: "Salifou Diawara", initials: "SD", color: "from-indigo-500 to-violet-600", step: "Validation archiviste", amount: 0, due: "Dans 3 jours", urgent: false },
+  { id: "wf-3", title: "Procédure de versement en masse", ref: `JUR-PRO-${new Date().getFullYear()}-0015`, requester: "Salifou Diawara", initials: "SD", color: "from-brand-400 to-brand-500", step: "Validation archiviste", amount: 0, due: "Dans 3 jours", urgent: false },
 ];
 
 export default function Dashboard({
@@ -136,7 +136,7 @@ export default function Dashboard({
       ref: contract.reference,
       requester: contract.manager,
       initials: contract.manager.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(),
-      color: contract.status === "En validation" ? "from-sky-500 to-cyan-600" : "from-violet-500 to-fuchsia-600",
+      color: contract.status === "En validation" ? "from-sky-500 to-cyan-600" : "from-brand-400 to-brand-500",
       step: contract.status === "En validation" ? "Validation en cours" : "Signature en cours",
       amount: contract.amount,
       due: deadlineLabel(contract.noticeDeadline),
@@ -206,7 +206,7 @@ export default function Dashboard({
           <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-slate-400">
             <span className="capitalize">{fmtDateLong(new Date())}</span>
             <span className="h-1 w-1 rounded-full bg-slate-300" />
-            <span className={demoData ? "text-indigo-600 dark:text-indigo-400" : "text-emerald-600 dark:text-emerald-400"}>{demoData ? "Démonstration locale" : "Données synchronisées"}</span>
+            <span className={demoData ? "text-brand-700 dark:text-brand-300" : "text-emerald-600 dark:text-emerald-400"}>{demoData ? "Démonstration locale" : "Données synchronisées"}</span>
           </div>
           <h1 className="font-display text-[1.65rem] font-bold tracking-tight text-slate-900 dark:text-white sm:text-[1.85rem]">
             Bonjour, {userName} <span className="inline-block origin-bottom-right animate-wave">👋</span>
@@ -222,9 +222,9 @@ export default function Dashboard({
       <button
         type="button"
         onClick={onSearch}
-        className="group flex w-full items-center gap-3 rounded-2xl border border-indigo-100 bg-gradient-to-r from-white via-white to-indigo-50/70 p-3.5 text-left shadow-sm transition-all hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-500/5 dark:border-indigo-500/15 dark:from-[#131c2e] dark:via-[#131c2e] dark:to-indigo-500/[0.07] sm:p-4"
+        className="group flex w-full items-center gap-3 rounded-2xl border border-brand-100 bg-gradient-to-r from-white via-white to-brand-50/70 p-3.5 text-left shadow-sm transition-all hover:border-brand-200 hover:shadow-lg hover:shadow-brand-500/5 dark:border-brand-500/15 dark:from-[#131c2e] dark:via-[#131c2e] dark:to-brand-500/[0.07] sm:p-4"
       >
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/25">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-500 text-black shadow-lg shadow-brand-500/25">
           <Search size={20} />
         </span>
         <span className="min-w-0 flex-1">
@@ -232,7 +232,7 @@ export default function Dashboard({
           <span className="mt-0.5 block truncate text-xs text-slate-400">Référence, titre, contenu OCR, tiers, métadonnées…</span>
         </span>
         <span className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-medium text-slate-400 shadow-sm sm:flex dark:border-slate-700 dark:bg-slate-800">
-          <Sparkles size={13} className="text-indigo-500" /> Recherche intelligente
+          <Sparkles size={13} className="text-brand-700 dark:text-brand-300" /> Recherche intelligente
         </span>
         <kbd className="hidden rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-400 sm:block dark:border-slate-700 dark:bg-slate-800">⌘ K</kbd>
       </button>
@@ -273,7 +273,7 @@ export default function Dashboard({
                     key={value}
                     type="button"
                     onClick={() => setRange(value)}
-                    className={cn("rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors", range === value ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300")}
+                    className={cn("rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors", range === value ? "bg-white text-brand-700 shadow-sm dark:bg-slate-700 dark:text-brand-300" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300")}
                   >
                     {value === "6m" ? "6 mois" : "12 mois"}
                   </button>
@@ -282,7 +282,7 @@ export default function Dashboard({
             }
           />
           <div className="mt-4 flex items-center gap-4 text-[11px] text-slate-400">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-indigo-500" /> Documents versés</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-brand-400" /> Documents versés</span>
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Archives validées</span>
             {demoData && <span className="ml-auto hidden font-semibold text-emerald-600 sm:block dark:text-emerald-400">+18,2 % ce trimestre</span>}
           </div>
@@ -291,8 +291,8 @@ export default function Dashboard({
               <AreaChart data={chartData} margin={{ top: 12, right: 5, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="area-added" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6366f1" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="#6366f1" stopOpacity={0} />
+                    <stop offset="0%" stopColor="var(--chart-brand)" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="var(--chart-brand)" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="area-archived" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#10b981" stopOpacity={0.18} />
@@ -302,8 +302,8 @@ export default function Dashboard({
                 <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="rgba(148,163,184,.2)" />
                 <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 11 }} dy={8} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 11 }} />
-                <Tooltip content={<ChartTooltip />} cursor={{ stroke: "#818cf8", strokeWidth: 1, strokeDasharray: "4 4" }} />
-                <Area type="monotone" dataKey="ajoutes" name="Documents versés" stroke="#6366f1" strokeWidth={2.5} fill="url(#area-added)" activeDot={{ r: 5, strokeWidth: 2 }} animationDuration={800} />
+                <Tooltip content={<ChartTooltip />} cursor={{ stroke: "var(--chart-brand)", strokeWidth: 1, strokeDasharray: "4 4" }} />
+                <Area type="monotone" dataKey="ajoutes" name="Documents versés" stroke="var(--chart-brand)" strokeWidth={2.5} fill="url(#area-added)" activeDot={{ r: 5, strokeWidth: 2 }} animationDuration={800} />
                 <Area type="monotone" dataKey="archives" name="Archives validées" stroke="#10b981" strokeWidth={2} fill="url(#area-archived)" activeDot={{ r: 4, strokeWidth: 2 }} animationDuration={1000} />
               </AreaChart>
             </ResponsiveContainer>
@@ -335,7 +335,7 @@ export default function Dashboard({
               </div>
             ))}
           </div>
-          <button type="button" onClick={() => onNavigate("contracts")} className="mt-4 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-3.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:border-slate-700/50 dark:text-indigo-400">
+          <button type="button" onClick={() => onNavigate("contracts")} className="mt-4 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-3.5 text-xs font-semibold text-brand-700 hover:text-brand-800 dark:border-slate-700/50 dark:text-brand-300">
             Voir tous les contrats <ArrowRight size={14} />
           </button>
         </section>
@@ -345,7 +345,7 @@ export default function Dashboard({
         <section className="card overflow-hidden xl:col-span-2" aria-label="Prochaines échéances">
           <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
             <SectionHeading icon={CalendarClock} title="Prochaines échéances" description="Préavis et fins de contrat à anticiper" />
-            <button type="button" onClick={() => onNavigate("calendar")} className="hidden items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 sm:flex dark:text-indigo-400">
+            <button type="button" onClick={() => onNavigate("calendar")} className="hidden items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 sm:flex dark:text-brand-300">
               Calendrier <ChevronRight size={14} />
             </button>
           </div>
@@ -368,7 +368,7 @@ export default function Dashboard({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                      <span className="truncate text-[13px] font-semibold text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{contract.title}</span>
+                      <span className="truncate text-[13px] font-semibold text-slate-800 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">{contract.title}</span>
                       <Badge tone={type === "Préavis" ? "violet" : "blue"} className="hidden px-1.5 py-0.5 text-[9px] sm:inline-flex">{type}</Badge>
                     </span>
                     <span className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-slate-400">
@@ -381,7 +381,7 @@ export default function Dashboard({
                     <span className="block text-xs font-semibold text-slate-700 dark:text-slate-200">{fmtMoney(contract.amount, contract.currency, true)}</span>
                     <span className={cn("mt-0.5 block text-[10px] font-semibold", tone === "danger" ? "text-rose-500" : tone === "warning" ? "text-amber-500" : "text-slate-400")}>{deadlineLabel(dueDate)}</span>
                   </span>
-                  <ChevronRight size={16} className="shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-500" />
+                  <ChevronRight size={16} className="shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700" />
                 </button>
               );
             })}
@@ -407,12 +407,12 @@ export default function Dashboard({
                 </div>
                 <div className="mt-2.5 flex items-center justify-between pl-10">
                   <span className="text-[10px] text-slate-400"><Clock3 size={11} className="mr-1 inline" />{item.due}</span>
-                  <button type="button" onClick={() => onNavigate("workflows")} className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400">Examiner</button>
+                  <button type="button" onClick={() => onNavigate("workflows")} className="text-[11px] font-semibold text-brand-700 hover:text-brand-800 dark:text-brand-300">Examiner</button>
                 </div>
               </div>
             ))}
           </div>
-          <button type="button" onClick={() => onNavigate("workflows")} className="border-t border-slate-100 py-3 text-center text-xs font-semibold text-indigo-600 hover:bg-slate-50 dark:border-slate-700/50 dark:text-indigo-400 dark:hover:bg-slate-800/50">
+          <button type="button" onClick={() => onNavigate("workflows")} className="border-t border-slate-100 py-3 text-center text-xs font-semibold text-brand-700 hover:bg-slate-50 dark:border-slate-700/50 dark:text-brand-300 dark:hover:bg-slate-800/50">
             Ouvrir le centre de validation
           </button>
         </section>
@@ -422,7 +422,7 @@ export default function Dashboard({
         <section className="card overflow-hidden xl:col-span-2" aria-label="Documents récents">
           <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
             <SectionHeading icon={Files} title="Documents récents" description="Derniers versements et indexations OCR" />
-            <button type="button" onClick={() => onNavigate("documents")} className="flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400">
+            <button type="button" onClick={() => onNavigate("documents")} className="flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 dark:text-brand-300">
               Tout voir <ChevronRight size={14} />
             </button>
           </div>
@@ -444,7 +444,7 @@ export default function Dashboard({
                       <button type="button" onClick={() => onOpenDocument(doc)} className="flex max-w-[330px] items-center gap-3 text-left">
                         <DocumentIcon type={doc.type} size="sm" />
                         <span className="min-w-0">
-                          <span className="block truncate text-xs font-semibold text-slate-700 group-hover:text-indigo-600 dark:text-slate-200 dark:group-hover:text-indigo-300">{doc.title}</span>
+                          <span className="block truncate text-xs font-semibold text-slate-700 group-hover:text-brand-700 dark:text-slate-200 dark:group-hover:text-brand-300">{doc.title}</span>
                           <span className="mt-0.5 block font-mono text-[9.5px] text-slate-400">{doc.reference}</span>
                         </span>
                       </button>
@@ -453,7 +453,7 @@ export default function Dashboard({
                     <td className="px-3 py-3 text-[11px] text-slate-500 dark:text-slate-400">{fmtDayMonth(doc.date)}</td>
                     <td className="px-3 py-3"><ConfidentialityBadge level={doc.confidentiality} compact /></td>
                     <td className="px-6 py-3 text-right">
-                      <button type="button" onClick={() => onDownloadDocument(doc)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label={`Télécharger ${doc.title}`}>
+                      <button type="button" onClick={() => onDownloadDocument(doc)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10 dark:hover:text-brand-300" aria-label={`Télécharger ${doc.title}`}>
                         <Download size={15} />
                       </button>
                     </td>
@@ -493,19 +493,19 @@ export default function Dashboard({
                 </div>
               ))}
             </div>
-            <button type="button" onClick={() => onNavigate("audit")} className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-50 py-2.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300">
+            <button type="button" onClick={() => onNavigate("audit")} className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-50 py-2.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-brand-50 hover:text-brand-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-brand-400/10 dark:hover:text-brand-300">
               Consulter le journal d’audit <ArrowUpRight size={13} />
             </button>
           </section>
 
-          <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-5 text-white shadow-xl shadow-indigo-600/20">
-            <div className="absolute -right-8 -top-10 h-36 w-36 rounded-full border-[22px] border-white/10" />
-            <div className="absolute -bottom-10 -left-8 h-28 w-28 rounded-full bg-white/[0.06]" />
+          <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-400 via-brand-400 to-brand-500 p-5 text-black shadow-xl shadow-brand-600/20">
+            <div className="absolute -right-8 -top-10 h-36 w-36 rounded-full border-[22px] border-black/10" />
+            <div className="absolute -bottom-10 -left-8 h-28 w-28 rounded-full bg-black/[0.05]" />
             <div className="relative">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-semibold backdrop-blur-sm"><Sparkles size={12} /> Assistant d’archivage</span>
               <h3 className="mt-3 font-display text-[15px] font-semibold">Classement assisté</h3>
-              <p className="mt-1 text-[11px] leading-relaxed text-indigo-100">Le moteur d’analyse IA n’est pas connecté. Le plan de classement et les règles de conservation restent disponibles.</p>
-              <button type="button" onClick={() => onNavigate("classification")} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-[11px] font-bold text-indigo-700 shadow-lg transition-transform hover:scale-[1.02]">
+              <p className="mt-1 text-[11px] leading-relaxed text-black/70">Le moteur d’analyse IA n’est pas connecté. Le plan de classement et les règles de conservation restent disponibles.</p>
+              <button type="button" onClick={() => onNavigate("classification")} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-[11px] font-bold text-brand-800 shadow-lg transition-transform hover:scale-[1.02]">
                 Ouvrir le plan de classement <ArrowRight size={13} />
               </button>
             </div>

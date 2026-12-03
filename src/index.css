@@ -2,9 +2,25 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root { --chart-brand: #9a7b00; --chart-brand-soft: #b88a00; }
+.dark { --chart-brand: #ffcc08; --chart-brand-soft: #f2c200; }
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Sora", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", "Inter",ui-sans-serif, system-ui, sans-serif;
+
+  /* Identité ArchiDoc : jaune principal et noir, avec déclinaisons accessibles. */
+  --color-brand-50: #fffbeb;
+  --color-brand-100: #fff3c4;
+  --color-brand-200: #ffe58a;
+  --color-brand-300: #ffd94d;
+  --color-brand-400: #ffcc08;
+  --color-brand-500: #f2c200;
+  --color-brand-600: #9a7b00;
+  --color-brand-700: #7a5c00;
+  --color-brand-800: #5c4300;
+  --color-brand-900: #3d2f00;
+  --color-brand-950: #241b00;
 }
 
 html {
@@ -19,7 +35,7 @@ body {
 }
 
 ::selection {
-  background: rgba(99, 102, 241, 0.25);
+  background: rgba(255, 204, 8, 0.35);
 }
 
 /* ---------- Surfaces ---------- */
@@ -47,12 +63,12 @@ body {
   transform: translateY(-3px);
   box-shadow:
     0 2px 4px rgba(15, 23, 42, 0.05),
-    0 24px 48px -20px rgba(79, 70, 229, 0.28);
+    0 24px 48px -20px rgba(255, 204, 8, 0.28);
 }
 .dark .card-hover:hover {
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.4),
-    0 24px 48px -20px rgba(99, 102, 241, 0.35);
+    0 24px 48px -20px rgba(255, 204, 8, 0.35);
 }
 
 /* ---------- Animations ---------- */
@@ -98,34 +114,34 @@ body {
   font-family: var(--font-sans);
 }
 .recharts-tooltip-cursor {
-  fill: rgba(99, 102, 241, 0.06);
-  stroke: rgba(99, 102, 241, 0.25);
+  fill: rgba(255, 204, 8, 0.10);
+  stroke: rgba(255, 204, 8, 0.35);
 }
 .dark .recharts-tooltip-cursor {
-  fill: rgba(129, 140, 248, 0.1);
-  stroke: rgba(129, 140, 248, 0.3);
+  fill: rgba(255, 204, 8, 0.12);
+  stroke: rgba(255, 204, 8, 0.4);
 }
 
 /* ---------- Page backdrop ---------- */
 .page-bg {
   background-color: #f5f7fc;
   background-image:
-    radial-gradient(900px 480px at 85% -10%, rgba(99, 102, 241, 0.12), transparent 60%),
-    radial-gradient(700px 420px at -10% 0%, rgba(14, 165, 233, 0.1), transparent 55%);
+    radial-gradient(900px 480px at 85% -10%, rgba(255, 204, 8, 0.20), transparent 60%),
+    radial-gradient(700px 420px at -10% 0%, rgba(0, 0, 0, 0.05), transparent 55%);
   transition: background-color 0.4s ease;
 }
 .dark .page-bg {
   background-color: #0b1120;
   background-image:
-    radial-gradient(900px 480px at 85% -10%, rgba(99, 102, 241, 0.18), transparent 60%),
-    radial-gradient(700px 420px at -10% 0%, rgba(14, 165, 233, 0.1), transparent 55%);
+    radial-gradient(900px 480px at 85% -10%, rgba(255, 204, 8, 0.20), transparent 60%),
+    radial-gradient(700px 420px at -10% 0%, rgba(0, 0, 0, 0.05), transparent 55%);
 }
 
 button, [role="button"] {
   cursor: pointer;
 }
 button:focus-visible, [role="button"]:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible {
-  outline: 2px solid rgba(99, 102, 241, 0.6);
+  outline: 2px solid rgba(255, 204, 8, 0.85);
   outline-offset: 2px;
   border-radius: 6px;
 }

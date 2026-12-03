@@ -28,7 +28,7 @@ export default function LineChartCard({ data, dark, className }: LineChartCardPr
   const grid = dark ? "rgba(148, 163, 184, 0.13)" : "rgba(148, 163, 184, 0.24)";
   const totalAjoutes = data.reduce((s, d) => s + d.ajoutes, 0);
   const totalArchives = data.reduce((s, d) => s + d.archives, 0);
-  const seriesMain = dark ? "#8b8cf8" : "#6366f1";
+  const seriesMain = "var(--chart-brand)";
   const seriesSec = dark ? "#34d399" : "#0d9488";
   const empty = data.length === 0 || totalAjoutes === 0;
 
@@ -36,7 +36,7 @@ export default function LineChartCard({ data, dark, className }: LineChartCardPr
     <section className={cn("card flex h-full flex-col p-5 sm:p-6", className)} aria-label="Volumes d'activité">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300">
             <Activity size={19} strokeWidth={2.2} />
           </span>
           <div>
@@ -47,8 +47,8 @@ export default function LineChartCard({ data, dark, className }: LineChartCardPr
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-600 dark:bg-indigo-500/12 dark:text-indigo-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 dark:bg-brand-400/12 dark:text-brand-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-400" />
             {new Intl.NumberFormat("fr-FR").format(totalAjoutes)} ajouts
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-600 dark:bg-teal-500/12 dark:text-teal-300">

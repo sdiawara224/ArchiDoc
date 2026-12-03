@@ -56,8 +56,8 @@ function loadStored<T>(key: string, fallback: T): T {
 const initialTasks = [
   { id: "wf-1", reference: `JUR-CTR-${new Date().getFullYear()}-0071`, title: "Mission d’audit et de contrôle interne", requester: "Mariama Condé", initials: "MC", color: "from-rose-500 to-pink-600", amount: 145_000_000, step: "Validation direction générale", due: "Aujourd’hui", comments: 3, documents: 4, priority: "Haute" },
   { id: "wf-2", reference: `JUR-AVN-${new Date().getFullYear()}-0021`, title: "Avenant n°3 — bail des locaux de Kaloum", requester: "Fatoumata Bah", initials: "FB", color: "from-sky-500 to-cyan-600", amount: 1_200_000_000, step: "Visa du responsable financier", due: "Demain", comments: 1, documents: 2, priority: "Critique" },
-  { id: "wf-3", reference: `JUR-PRO-${new Date().getFullYear()}-0015`, title: "Procédure de versement en masse", requester: "Salifou Diawara", initials: "SD", color: "from-indigo-500 to-violet-600", amount: 0, step: "Validation archiviste", due: "Dans 3 jours", comments: 0, documents: 1, priority: "Normale" },
-  { id: "wf-4", reference: `ACH-CTR-${new Date().getFullYear()}-0028`, title: "Renouvellement — fourniture de consommables", requester: "Alpha Condé", initials: "AC", color: "from-fuchsia-500 to-purple-600", amount: 86_000_000, step: "Visa du responsable achats", due: "Dans 5 jours", comments: 2, documents: 3, priority: "Normale" },
+  { id: "wf-3", reference: `JUR-PRO-${new Date().getFullYear()}-0015`, title: "Procédure de versement en masse", requester: "Salifou Diawara", initials: "SD", color: "from-brand-400 to-brand-500", amount: 0, step: "Validation archiviste", due: "Dans 3 jours", comments: 0, documents: 1, priority: "Normale" },
+  { id: "wf-4", reference: `ACH-CTR-${new Date().getFullYear()}-0028`, title: "Renouvellement — fourniture de consommables", requester: "Alpha Condé", initials: "AC", color: "from-brand-300 to-brand-500", amount: 86_000_000, step: "Visa du responsable achats", due: "Dans 5 jours", comments: 2, documents: 3, priority: "Normale" },
 ];
 
 export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
@@ -143,11 +143,11 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
             {steps.map((step, index) => (
               <div key={step.label} className="flex flex-1 items-start">
                 <div className="flex flex-1 flex-col items-center">
-                  <span className={cn("relative z-10 flex h-11 w-11 items-center justify-center rounded-2xl border-2 transition-all", step.done ? "border-emerald-500 bg-emerald-500 text-white shadow-lg shadow-emerald-500/20" : step.current ? "border-indigo-500 bg-indigo-50 text-indigo-600 shadow-lg shadow-indigo-500/15 dark:bg-indigo-500/15 dark:text-indigo-300" : "border-slate-200 bg-white text-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-600")}>
+                  <span className={cn("relative z-10 flex h-11 w-11 items-center justify-center rounded-2xl border-2 transition-all", step.done ? "border-emerald-500 bg-emerald-500 text-white shadow-lg shadow-emerald-500/20" : step.current ? "border-brand-500 bg-brand-50 text-brand-700 shadow-lg shadow-brand-500/15 dark:bg-brand-400/15 dark:text-brand-300" : "border-slate-200 bg-white text-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-600")}>
                     {step.done ? <Check size={19} strokeWidth={2.7} /> : <step.icon size={19} />}
                     {step.current && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-amber-400 dark:border-[#131c2e]" />}
                   </span>
-                  <p className={cn("mt-2.5 text-[11px] font-semibold", step.done ? "text-emerald-600 dark:text-emerald-400" : step.current ? "text-indigo-600 dark:text-indigo-400" : "text-slate-400")}>{step.label}</p>
+                  <p className={cn("mt-2.5 text-[11px] font-semibold", step.done ? "text-emerald-600 dark:text-emerald-400" : step.current ? "text-brand-700 dark:text-brand-300" : "text-slate-400")}>{step.label}</p>
                   <p className="mt-0.5 text-[9px] text-slate-400">{step.done ? "Terminé" : step.current ? "En cours" : "À venir"}</p>
                 </div>
                 {index < steps.length - 1 && <div className={cn("mt-5 h-0.5 flex-1 rounded-full", step.done ? "bg-emerald-400" : "bg-slate-200 dark:bg-slate-700")} />}
@@ -175,7 +175,7 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
             </div>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {tasks.map((task) => (
-                <button key={task.id} type="button" onClick={() => setSelectedId(task.id)} className={cn("w-full border-l-2 p-4 text-left transition-colors", selected?.id === task.id ? "border-l-indigo-500 bg-indigo-50/60 dark:bg-indigo-500/[0.07]" : "border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40")}>
+                <button key={task.id} type="button" onClick={() => setSelectedId(task.id)} className={cn("w-full border-l-2 p-4 text-left transition-colors", selected?.id === task.id ? "border-l-brand-500 bg-brand-50/60 dark:bg-brand-400/[0.07]" : "border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40")}>
                   <div className="flex items-start gap-2.5">
                     <Avatar initials={task.initials} color={task.color} size="sm" />
                     <div className="min-w-0 flex-1">
@@ -218,7 +218,7 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
                     <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">Pièces à examiner</h3>
                     <div className="mt-2.5 space-y-2">
                       {["Contrat — version finale.pdf", "Annexe financière.xlsx", "Fiche de demande.pdf"].slice(0, Math.min(3, selected.documents)).map((file, i) => (
-                        <button key={file} type="button" onClick={() => setPreviewFile(file)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-indigo-200 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500/30">
+                        <button key={file} type="button" onClick={() => setPreviewFile(file)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left transition-colors hover:border-brand-200 hover:bg-brand-50/40 dark:border-slate-700 dark:hover:border-brand-500/30">
                           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-500 dark:bg-rose-500/15"><FileCheck2 size={15} /></span>
                           <span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-semibold text-slate-700 dark:text-slate-200">{file}</span><span className="text-[9.5px] text-slate-400">Version {i + 1} · PDF/A · Empreinte vérifiée</span></span>
                           <ChevronRight size={14} className="text-slate-300" />
@@ -229,15 +229,15 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
 
                   <div>
                     <label htmlFor="validation-comment" className="text-xs font-semibold text-slate-800 dark:text-slate-100">Commentaire de validation</label>
-                    <textarea id="validation-comment" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Ajoutez un commentaire ou une réserve…" className="mt-2 min-h-24 w-full rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/60 dark:text-white" />
+                    <textarea id="validation-comment" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Ajoutez un commentaire ou une réserve…" className="mt-2 min-h-24 w-full rounded-xl border border-slate-200 bg-white p-3 text-xs outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/60 dark:text-white" />
                   </div>
                 </div>
 
                 <div className="space-y-4">
                   <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Progression</p>
-                    <div className="mt-3 flex items-end gap-1"><span className="font-display text-2xl font-bold text-indigo-600 dark:text-indigo-400">4</span><span className="pb-1 text-xs text-slate-400">/ 7 étapes</span></div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full w-[57%] rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" /></div>
+                    <div className="mt-3 flex items-end gap-1"><span className="font-display text-2xl font-bold text-brand-700 dark:text-brand-300">4</span><span className="pb-1 text-xs text-slate-400">/ 7 étapes</span></div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full w-[57%] rounded-full bg-gradient-to-r from-brand-400 to-brand-500" /></div>
                     <div className="mt-4 space-y-2.5">
                       <div className="flex items-center gap-2 text-[10.5px]"><CheckCircle2 size={13} className="text-emerald-500" /><span className="text-slate-500 dark:text-slate-400">Relecture juridique</span><span className="ml-auto text-slate-400">Hier</span></div>
                       <div className="flex items-center gap-2 text-[10.5px]"><Clock3 size={13} className="text-amber-500" /><span className="text-slate-500 dark:text-slate-400">Votre validation</span><span className="ml-auto font-semibold text-amber-500">En cours</span></div>
@@ -275,7 +275,7 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
             <thead><tr className="border-b border-slate-100 text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-800"><th className="pb-3 font-semibold">Seuil</th><th className="pb-3 font-semibold">Valideurs requis</th><th className="pb-3 font-semibold">Circuit</th><th className="pb-3 font-semibold">Délai cible</th><th className="pb-3 text-right font-semibold">Statut</th></tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {rules.map((rule, i) => (
-                <tr key={`${rule.range}-${i}`}><td className="py-3.5 font-semibold text-slate-700 dark:text-slate-200"><CircleDollarSign size={13} className="mr-2 inline text-indigo-500" />{rule.range}</td><td className="py-3.5 text-slate-500 dark:text-slate-400">{rule.validators}</td><td className="py-3.5"><Badge tone="slate">{rule.steps}</Badge></td><td className="py-3.5 text-slate-500 dark:text-slate-400">{rule.delay}</td><td className="py-3.5 text-right"><Badge tone={i === rules.length - 1 ? "violet" : "green"} dot>Actif</Badge></td></tr>
+                <tr key={`${rule.range}-${i}`}><td className="py-3.5 font-semibold text-slate-700 dark:text-slate-200"><CircleDollarSign size={13} className="mr-2 inline text-brand-700" />{rule.range}</td><td className="py-3.5 text-slate-500 dark:text-slate-400">{rule.validators}</td><td className="py-3.5"><Badge tone="slate">{rule.steps}</Badge></td><td className="py-3.5 text-slate-500 dark:text-slate-400">{rule.delay}</td><td className="py-3.5 text-right"><Badge tone={i === rules.length - 1 ? "violet" : "green"} dot>Actif</Badge></td></tr>
               ))}
             </tbody>
           </table>
@@ -292,7 +292,7 @@ export default function WorkflowsView({ onToast }: WorkflowsViewProps) {
       >
         <div className="p-5 sm:p-6">
           <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-900/30">
-            <FileCheck2 size={30} className="text-indigo-500" />
+            <FileCheck2 size={30} className="text-brand-700 dark:text-brand-300" />
             <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">{previewFile}</p>
             <p className="mt-1 text-[11px] text-slate-400">Le binaire original sera affiché ici lorsqu’un stockage documentaire sera rattaché à ce circuit.</p>
           </div>

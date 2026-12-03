@@ -32,7 +32,7 @@ export default function Sparkline({ data, positive = true, className }: Sparklin
 
   const line = points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
   const area = `${line} L${(pad + (data.length - 1) * stepX).toFixed(1)},${h} L${pad},${h} Z`;
-  const stroke = positive === null ? "#818cf8" : positive ? "#10b981" : "#f43f5e";
+  const stroke = positive === null ? "var(--chart-brand)" : positive ? "#10b981" : "#f43f5e";
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-10 w-full", className)} preserveAspectRatio="none" aria-hidden="true">
