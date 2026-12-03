@@ -59,11 +59,12 @@ interface DocumentsViewProps {
   trash: ArchiveDocument[];
   canManageTrash: boolean;
   demoData: boolean;
+  initialDepartment?: Department | "all";
   onOpenDocument: (doc: ArchiveDocument) => void;
   onDownloadDocument: (doc: ArchiveDocument) => void;
   onNewDocument: () => void;
   onShareDocument: (doc: ArchiveDocument) => void;
-  onMoveToTrash: (doc: ArchiveDocument) => void;
+  onMoveToTrash: (doc: ArchiveDocument) => Promise<void> | void;
   onRestoreDocument: (doc: ArchiveDocument) => void;
   onPurgeDocument: (doc: ArchiveDocument) => void;
   onToggleLegalHold: (doc: ArchiveDocument) => void;
@@ -77,6 +78,7 @@ export default function DocumentsView({
   trash,
   canManageTrash,
   demoData,
+  initialDepartment,
   onOpenDocument,
   onDownloadDocument,
   onNewDocument,
@@ -90,7 +92,7 @@ export default function DocumentsView({
   const [trashOpen, setTrashOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [query, setQuery] = useState("");
-  const [department, setDepartment] = useState<Department | "all">("all");
+  const [department, setDepartment] = useState<Department | "all">(initialDepartment ?? "all");
   const [type, setType] = useState<DocumentType | "all">("all");
   const [confidentiality, setConfidentiality] = useState<Confidentiality | "all">("all");
   const [lifecycle, setLifecycle] = useState<Lifecycle | "all">("all");
@@ -99,7 +101,15 @@ export default function DocumentsView({
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(initialDepartment && initialDepartment !== "all"));
+
+  useEffect(() => {
+    if (initialDepartment !== undefined) {
+      setDepartment(initialDepartment);
+      if (initialDepartment !== "all") setFiltersOpen(true);
+      setPage(1);
+    }
+  }, [initialDepartment]);
   const [savedAvailable, setSavedAvailable] = useState(() => {
     try { return Boolean(localStorage.getItem("archidoc-saved-search")); } catch { return false; }
   });
@@ -394,8 +404,9 @@ export default function DocumentsView({
           <div className="flex animate-fade-up flex-wrap items-center gap-3 border-b border-brand-100 bg-brand-50/70 px-5 py-3 dark:border-brand-500/15 dark:bg-brand-400/[0.07]">
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-brand-400 text-[11px] font-bold text-black">{selected.length}</span>
             <span className="text-xs font-semibold text-brand-900 dark:text-brand-200">document{selected.length > 1 ? "s" : ""} sélectionné{selected.length > 1 ? "s" : ""}</span>
-            <div className="ml-auto flex gap-2">
+            <div className="ml-auto flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" onClick={downloadSelectionZip} disabled={exporting}><FileArchive size={14} /> {exporting ? "Préparation du ZIP…" : "Télécharger en ZIP"}</Button>
+              <Button size="sm" variant="secondary" onClick={() => exportList(documents.filter((doc) => selected.includes(doc.id)))}><Download size={14} /> Exporter CSV</Button>
               <Button size="sm" variant="secondary" onClick={() => {
                 if (selected.length !== 1) {
                   onToast("Partage multiple", "Sélectionnez un seul document pour ouvrir ses options de partage.", "info");
@@ -404,6 +415,29 @@ export default function DocumentsView({
                 const doc = documents.find((item) => item.id === selected[0]);
                 if (doc) onShareDocument(doc);
               }}><Share2 size={14} /> Partager</Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+                onClick={async () => {
+                  const selection = documents.filter((doc) => selected.includes(doc.id));
+                  const held = selection.filter((doc) => doc.legalHold);
+                  const movable = selection.filter((doc) => !doc.legalHold);
+                  if (movable.length === 0) {
+                    onToast("Action bloquée", "Tous les documents sélectionnés sont protégés par un gel juridique.", "warning");
+                    return;
+                  }
+                  for (const doc of movable) {
+                    await onMoveToTrash(doc);
+                  }
+                  setSelected([]);
+                  if (held.length > 0) {
+                    onToast("Gel juridique respecté", `${held.length} document${held.length > 1 ? "s" : ""} sous gel ${held.length > 1 ? "ont" : "a"} été conservé${held.length > 1 ? "s" : ""}.`, "info");
+                  }
+                }}
+              >
+                <Trash2 size={14} /> Corbeille
+              </Button>
               <Button size="sm" variant="ghost" onClick={() => setSelected([])}><X size={14} /> Annuler</Button>
             </div>
           </div>

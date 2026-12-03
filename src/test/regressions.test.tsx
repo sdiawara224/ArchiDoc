@@ -330,4 +330,44 @@ describe("ArchiDoc — régressions de l’audit", () => {
     await user.click(screen.getByRole("switch", { name: /masque auto/i }));
     expect(localStorage.getItem("archidoc-sidebar-autohide")).toBe("false");
   });
+
+  it("modifie les métadonnées et le cycle de vie depuis la fiche document", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(navButton("Documents"));
+    await user.click(screen.getAllByRole("button", { name: "Consulter" })[0]);
+
+    const dialog = await screen.findByRole("dialog", { name: "Détails" });
+    await user.click(within(dialog).getByRole("button", { name: /^Métadonnées/ }));
+    await user.click(within(dialog).getByRole("button", { name: /modifier/i }));
+
+    const titleInput = within(dialog).getByLabelText(/titre/i);
+    await user.clear(titleInput);
+    await user.type(titleInput, "Contrat cadre actualisé");
+    await user.click(within(dialog).getByRole("button", { name: /enregistrer/i }));
+
+    await waitFor(() => expect(within(dialog).getAllByText("Contrat cadre actualisé").length).toBeGreaterThan(0));
+
+    await user.click(within(dialog).getByRole("button", { name: /cycle de vie & audit/i }));
+    await user.selectOptions(within(dialog).getByLabelText(/statut du cycle de vie/i), "Archive intermédiaire");
+
+    await waitFor(() => {
+      const docs = JSON.parse(localStorage.getItem("archidoc-documents-v1") ?? "[]") as { title: string; lifecycle: string }[];
+      const edited = docs.find((d) => d.title === "Contrat cadre actualisé");
+      expect(edited?.lifecycle).toBe("Archive intermédiaire");
+    });
+  });
+
+  it("filtre les documents depuis le plan de classement", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(navButton("Plan de classement"));
+    await user.click(screen.getByRole("button", { name: /voir les documents/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Documents & archives" })).toBeInTheDocument();
+      const select = screen.getByLabelText("Filtrer par service") as HTMLSelectElement;
+      expect(select.value).toBe("Juridique");
+    });
+  });
 });

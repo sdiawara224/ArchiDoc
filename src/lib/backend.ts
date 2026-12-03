@@ -804,6 +804,30 @@ export async function setDocumentLegalHold(id: string, legalHold: boolean): Prom
   if (!data) throw new Error("Action refusée : seul un profil habilité peut modifier le gel juridique.");
 }
 
+export async function updateDocumentMetadata(
+  id: string,
+  changes: Partial<Pick<ArchiveDocument, "title" | "party" | "confidentiality" | "retention" | "lifecycle" | "paperLocation" | "tags">>,
+): Promise<void> {
+  const patch: Record<string, unknown> = {};
+  if (changes.title !== undefined) patch.title = changes.title;
+  if (changes.party !== undefined) patch.party = changes.party;
+  if (changes.confidentiality !== undefined) patch.confidentiality = changes.confidentiality;
+  if (changes.retention !== undefined) patch.retention = changes.retention;
+  if (changes.lifecycle !== undefined) patch.lifecycle = changes.lifecycle;
+  if (changes.paperLocation !== undefined) patch.paper_location = changes.paperLocation || null;
+  if (changes.tags !== undefined) patch.tags = changes.tags;
+  if (Object.keys(patch).length === 0) return;
+
+  const { data, error } = await requireSupabase()
+    .from("documents")
+    .update(patch)
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(message(error));
+  if (!data) throw new Error("Modification refusée ou document introuvable selon vos habilitations.");
+}
+
 export async function deleteDocumentPermanently(id: string, storagePath?: string, extraStoragePaths: string[] = []): Promise<void> {
   const db = requireSupabase();
   // La policy de stockage vérifie que la fiche document existe encore :
@@ -839,6 +863,24 @@ export async function updateProfileAccess(
   const { data, error } = await requireSupabase().from("profiles").update(patch).eq("id", id).select("id").maybeSingle();
   if (error) throw new Error(message(error));
   if (!data) throw new Error("Modification refusée : seul un administrateur peut modifier les habilitations.");
+}
+
+export async function updateOwnProfile(
+  id: string,
+  fullName: string,
+): Promise<{ fullName: string; initials: string }> {
+  const trimmed = fullName.trim();
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  const initials = ((parts[0]?.[0] ?? "A") + (parts[1]?.[0] ?? parts[0]?.[1] ?? "D")).toUpperCase().slice(0, 2);
+  const { data, error } = await requireSupabase()
+    .from("profiles")
+    .update({ full_name: trimmed, initials })
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(message(error));
+  if (!data) throw new Error("Mise à jour du profil refusée.");
+  return { fullName: trimmed, initials };
 }
 
 interface ShareRow {

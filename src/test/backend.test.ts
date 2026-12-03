@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
     workflowInsertSelect: vi.fn(),
     workflowUpdateSelect: vi.fn(),
     planInsertSelect: vi.fn(),
+    profileUpdateSelect: vi.fn(),
     createSignedUrl: vi.fn(),
     rpc: vi.fn(),
     upload: vi.fn(),
@@ -74,6 +75,11 @@ const mocks = vi.hoisted(() => {
         insert: () => ({ select: () => ({ maybeSingle: state.planInsertSelect }) }),
       };
     }
+    if (table === "profiles") {
+      return {
+        update: () => ({ eq: () => ({ select: () => ({ maybeSingle: state.profileUpdateSelect }) }) }),
+      };
+    }
     throw new Error(`Table inattendue : ${table}`);
   });
   const storage = { from: () => ({ upload: state.upload, remove: state.remove, createSignedUrl: state.createSignedUrl }) };
@@ -96,6 +102,8 @@ import {
   persistDocumentVersion,
   revokeDocumentShare,
   trashDocument,
+  updateDocumentMetadata,
+  updateOwnProfile,
 } from "@/lib/backend";
 
 function contractWith(obligations: Contract["obligations"]): Contract {
@@ -297,5 +305,17 @@ describe("persistance Supabase des contrats", () => {
 
     const plan = await createClassificationPlan({ code: "QHSE", label: "Qualité", retention: "10 ans", children: ["Audits"] }, "user-1");
     expect(plan.code).toBe("QHSE");
+  });
+
+  it("met à jour les métadonnées d’un document et le nom de profil propre", async () => {
+    mocks.documentUpdate.mockResolvedValue({ data: { id: "doc-1" }, error: null });
+    mocks.profileUpdateSelect.mockResolvedValue({ data: { id: "user-1" }, error: null });
+
+    await expect(updateDocumentMetadata("doc-1", { title: "Titre révisé", lifecycle: "Archive intermédiaire" })).resolves.toBeUndefined();
+    const updated = await updateOwnProfile("user-1", "Aissatou Diallo");
+    expect(updated).toEqual({ fullName: "Aissatou Diallo", initials: "AD" });
+
+    mocks.documentUpdate.mockResolvedValue({ data: null, error: null });
+    await expect(updateDocumentMetadata("doc-locked", { title: "Refusé" })).rejects.toThrow(/habilitations/i);
   });
 });

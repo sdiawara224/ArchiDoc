@@ -24,6 +24,7 @@ interface ClassificationViewProps {
   backendActive?: boolean;
   canManagePlans?: boolean;
   userId?: string;
+  onOpenDepartment?: (department: Department) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
@@ -68,6 +69,7 @@ export default function ClassificationView({
   backendActive = false,
   canManagePlans = true,
   userId,
+  onOpenDepartment,
   onToast,
 }: ClassificationViewProps) {
   const [customPlans, setCustomPlans] = useState<CustomPlan[]>(() => (backendActive ? [] : loadCustomPlans()));
@@ -243,7 +245,14 @@ export default function ClassificationView({
                 <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">{selected.label}</h2>
                 <p className="mt-1 text-xs text-slate-400">{selected.children.length} sous-rubriques · {(counts[selected.code] ?? 0).toLocaleString("fr-FR")} documents</p>
               </div>
-              <Badge tone="green" dot>Active</Badge>
+              <div className="flex items-center gap-2">
+                {onOpenDepartment && PLAN_DEPARTMENT[selected.code] && (
+                  <Button size="sm" variant="secondary" onClick={() => onOpenDepartment(PLAN_DEPARTMENT[selected.code])}>
+                    Voir les documents
+                  </Button>
+                )}
+                <Badge tone="green" dot>Active</Badge>
+              </div>
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">

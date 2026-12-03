@@ -24,10 +24,13 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  Save,
   Share2,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UploadCloud,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -62,9 +65,11 @@ import {
   type AlertItem,
   type ArchiveDocument,
   type AuditEntry,
+  type Confidentiality,
   type Contract,
   type ContractStatus,
   type DocumentVersion,
+  type Lifecycle,
   isAutomaticAlert,
 } from "@/lib/archidoc";
 import { sha256File, uid } from "@/lib/crypto";
@@ -77,18 +82,24 @@ interface DocumentDetailsProps {
   contract?: Contract;
   auditEntries: AuditEntry[];
   currentUserName: string;
+  canEdit?: boolean;
   onClose: () => void;
   onDownload: (doc: ArchiveDocument) => void;
   onShare: (doc: ArchiveDocument) => void;
   onOpenContract: (contract: Contract) => void;
   onToggleLegalHold: (doc: ArchiveDocument) => void;
+  onUpdateDocument?: (
+    doc: ArchiveDocument,
+    changes: Partial<Pick<ArchiveDocument, "title" | "party" | "confidentiality" | "retention" | "lifecycle" | "paperLocation" | "tags">>,
+  ) => Promise<void> | void;
+  onMoveToTrash?: (doc: ArchiveDocument) => Promise<void> | void;
   onUploadVersion?: (doc: ArchiveDocument, file: File, note: string) => Promise<void> | void;
   onDownloadVersion?: (doc: ArchiveDocument, version: DocumentVersion) => void;
   onPrint: (doc: ArchiveDocument) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
-export function DocumentDetails({ document, contract, auditEntries, currentUserName, onClose, onDownload, onShare, onOpenContract, onToggleLegalHold, onUploadVersion, onDownloadVersion, onPrint, onToast }: DocumentDetailsProps) {
+export function DocumentDetails({ document, contract, auditEntries, currentUserName, canEdit = true, onClose, onDownload, onShare, onOpenContract, onToggleLegalHold, onUpdateDocument, onMoveToTrash, onUploadVersion, onDownloadVersion, onPrint, onToast }: DocumentDetailsProps) {
   const [tab, setTab] = useState<"preview" | "metadata" | "versions" | "lifecycle">("preview");
   const [zoom, setZoom] = useState(85);
   const [verified, setVerified] = useState(false);
@@ -98,6 +109,14 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
   const [versionFile, setVersionFile] = useState<File | null>(null);
   const [versionNote, setVersionNote] = useState("");
   const [uploadingVersion, setUploadingVersion] = useState(false);
+  const [editingMeta, setEditingMeta] = useState(false);
+  const [savingMeta, setSavingMeta] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editParty, setEditParty] = useState("");
+  const [editConfidentiality, setEditConfidentiality] = useState<Confidentiality>("Interne");
+  const [editRetention, setEditRetention] = useState("");
+  const [editPaperLocation, setEditPaperLocation] = useState("");
+  const [editTags, setEditTags] = useState("");
 
   useEffect(() => {
     if (document) {
@@ -108,6 +127,13 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
       setVersionFormOpen(false);
       setVersionFile(null);
       setVersionNote("");
+      setEditingMeta(false);
+      setEditTitle(document.title);
+      setEditParty(document.party);
+      setEditConfidentiality(document.confidentiality);
+      setEditRetention(document.retention);
+      setEditPaperLocation(document.paperLocation ?? "");
+      setEditTags(document.tags.join(", "));
     }
   }, [document?.id]);
 
@@ -193,6 +219,18 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
             <Button size="sm" variant="primary" onClick={() => onDownload(document)}><Download size={14} /> Télécharger</Button>
             <Button size="sm" variant="secondary" onClick={() => onShare(document)}><Share2 size={14} /> Partager</Button>
             <Button size="sm" variant="secondary" onClick={printDocument}><Printer size={14} /> Imprimer</Button>
+            {onMoveToTrash && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={Boolean(document.legalHold)}
+                title={document.legalHold ? "Corbeille bloquée par gel juridique" : "Mettre à la corbeille"}
+                onClick={() => { void onMoveToTrash(document); }}
+                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 disabled:text-slate-400 dark:text-rose-400 dark:hover:bg-rose-500/10"
+              >
+                <Trash2 size={14} /> Corbeille
+              </Button>
+            )}
             <div className="ml-auto flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
               <button type="button" onClick={() => setZoom(Math.max(60, zoom - 10))} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-slate-700 dark:hover:bg-slate-700" aria-label="Zoom arrière"><ZoomOut size={14} /></button>
               <span className="w-10 text-center text-[10px] font-semibold tabular-nums text-slate-500">{zoom} %</span>
@@ -251,12 +289,98 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
             <Button size="sm" variant="secondary" className="ml-auto" onClick={() => onToggleLegalHold(document)}><LockKeyhole size={13} /> {document.legalHold ? "Lever le gel" : "Appliquer un gel"}</Button>
           </div>
           <section>
-            <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Métadonnées d’indexation</h3>
-            <dl className="mt-3 grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-              {[
-                ["Référence unique", document.reference], ["Titre", document.title], ["Type de document", document.type], ["Service producteur", document.department], ["Date du document", fmtDate(document.date)], ["Auteur", document.author], ["Tiers", document.party], ["Format", document.format], ["Taille", fmtBytes(document.size)], ["Version courante", `v${document.version}`], ["Durée de conservation", document.retention], ["Cycle de vie", document.lifecycle],
-              ].map(([label, value]) => <div key={label} className="border-b border-slate-100 py-3 dark:border-slate-800"><dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{label}</dt><dd className="mt-1 break-words text-xs font-medium text-slate-700 dark:text-slate-200">{value}</dd></div>)}
-            </dl>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Métadonnées d’indexation</h3>
+              {onUpdateDocument && canEdit && !editingMeta && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setEditTitle(document.title);
+                    setEditParty(document.party);
+                    setEditConfidentiality(document.confidentiality);
+                    setEditRetention(document.retention);
+                    setEditPaperLocation(document.paperLocation ?? "");
+                    setEditTags(document.tags.join(", "));
+                    setEditingMeta(true);
+                  }}
+                >
+                  <Pencil size={13} /> Modifier
+                </Button>
+              )}
+            </div>
+            {editingMeta && onUpdateDocument ? (
+              <form
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (!editTitle.trim()) {
+                    onToast("Titre requis", "Le titre du document ne peut pas être vide.", "error");
+                    return;
+                  }
+                  setSavingMeta(true);
+                  try {
+                    const tags = editTags.split(",").map((tag) => tag.trim()).filter(Boolean);
+                    await onUpdateDocument(document, {
+                      title: editTitle.trim(),
+                      party: editParty.trim() || "Non renseigné",
+                      confidentiality: editConfidentiality,
+                      retention: editRetention.trim() || document.retention,
+                      paperLocation: editPaperLocation.trim() || undefined,
+                      tags,
+                    });
+                    setEditingMeta(false);
+                  } catch (error) {
+                    onToast("Mise à jour impossible", error instanceof Error ? error.message : "Erreur inconnue", "error");
+                  } finally {
+                    setSavingMeta(false);
+                  }
+                }}
+                className="mt-3 space-y-3 rounded-2xl border border-brand-200 bg-brand-50/40 p-4 dark:border-brand-500/25 dark:bg-brand-400/[0.05]"
+              >
+                <Field label="Titre" required>
+                  <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+                </Field>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Tiers">
+                    <Input value={editParty} onChange={(e) => setEditParty(e.target.value)} />
+                  </Field>
+                  <Field label="Confidentialité">
+                    <Select value={editConfidentiality} onChange={(e) => setEditConfidentiality(e.target.value as Confidentiality)}>
+                      {["Public", "Interne", "Confidentiel", "Secret"].map((c) => <option key={c} value={c}>{c}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Durée de conservation">
+                    <Input value={editRetention} onChange={(e) => setEditRetention(e.target.value)} />
+                  </Field>
+                  <Field label="Emplacement papier">
+                    <Input value={editPaperLocation} onChange={(e) => setEditPaperLocation(e.target.value)} placeholder="Salle, armoire, boîte…" />
+                  </Field>
+                </div>
+                <Field label="Mots-clés" hint="Séparés par des virgules">
+                  <Input value={editTags} onChange={(e) => setEditTags(e.target.value)} placeholder="contrat, fournisseur, OCR" />
+                </Field>
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button size="sm" variant="secondary" type="button" onClick={() => setEditingMeta(false)} disabled={savingMeta}><X size={13} /> Annuler</Button>
+                  <Button size="sm" variant="primary" type="submit" disabled={savingMeta}>
+                    {savingMeta ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Enregistrer
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <dl className="mt-3 grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+                  {[
+                    ["Référence unique", document.reference], ["Titre", document.title], ["Type de document", document.type], ["Service producteur", document.department], ["Date du document", fmtDate(document.date)], ["Auteur", document.author], ["Tiers", document.party], ["Format", document.format], ["Taille", fmtBytes(document.size)], ["Version courante", `v${document.version}`], ["Durée de conservation", document.retention], ["Cycle de vie", document.lifecycle],
+                  ].map(([label, value]) => <div key={label} className="border-b border-slate-100 py-3 dark:border-slate-800"><dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{label}</dt><dd className="mt-1 break-words text-xs font-medium text-slate-700 dark:text-slate-200">{value}</dd></div>)}
+                </dl>
+                {document.tags.length > 0 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Mots-clés :</span>
+                    {document.tags.map((tag) => <Badge key={tag} tone="slate" className="px-2 py-0.5 text-[10px]">{tag}</Badge>)}
+                  </div>
+                )}
+              </>
+            )}
           </section>
           <section className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
             <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><Fingerprint size={15} className="text-brand-700" /> Empreinte & horodatage</h3>
@@ -405,7 +529,42 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
                 return <div key={stage} className="flex flex-1 items-center last:flex-none"><div className="flex flex-col items-center"><span className={cn("flex h-9 w-9 items-center justify-center rounded-full border-2", current ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-400/15" : passed ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-200 text-slate-300 dark:border-slate-700")}>{passed && !current ? <Check size={15} /> : <span className="text-[10px] font-bold">{i + 1}</span>}</span><p className={cn("mt-2 whitespace-nowrap text-[9.5px] font-semibold", current ? "text-brand-700 dark:text-brand-300" : "text-slate-400")}>{stage}</p></div>{i < 2 && <div className={cn("mx-2 mb-6 h-0.5 flex-1", passed ? "bg-emerald-400" : "bg-slate-200 dark:bg-slate-700")} />}</div>;
               })}
             </div>
-            <div className="mt-5 flex items-center gap-2.5 rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/60"><Clock3 size={16} className="text-brand-700" /><p className="text-[11px] text-slate-500 dark:text-slate-400">Conservation : <strong className="text-slate-700 dark:text-slate-200">{document.retention}</strong></p></div>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3.5 dark:bg-slate-800/60">
+              <div className="flex items-center gap-2.5">
+                <Clock3 size={16} className="text-brand-700" />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Conservation : <strong className="text-slate-700 dark:text-slate-200">{document.retention}</strong></p>
+              </div>
+              {onUpdateDocument && canEdit && (
+                <Select
+                  aria-label="Statut du cycle de vie"
+                  value={document.lifecycle}
+                  disabled={savingMeta}
+                  onChange={async (e) => {
+                    const next = e.target.value as Lifecycle;
+                    if (next === document.lifecycle) return;
+                    if (next === "À détruire" && document.legalHold) {
+                      onToast("Gel juridique actif", "Le passage au statut « À détruire » est bloqué tant que le gel juridique est actif.", "warning");
+                      return;
+                    }
+                    setSavingMeta(true);
+                    try {
+                      await onUpdateDocument(document, { lifecycle: next });
+                    } catch (error) {
+                      onToast("Mise à jour impossible", error instanceof Error ? error.message : "Erreur inconnue", "error");
+                    } finally {
+                      setSavingMeta(false);
+                    }
+                  }}
+                  className="!h-8 !w-auto !text-[11px]"
+                >
+                  {(["Actif", "Archive intermédiaire", "Conservation définitive", "À détruire"] as const).map((state) => (
+                    <option key={state} value={state} disabled={state === "À détruire" && Boolean(document.legalHold)}>
+                      {state}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </div>
           </section>
 
           <section>

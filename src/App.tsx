@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, Database, KeyRound, Loader2, LockKeyhole, LogOut, Share2, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Copy, Database, KeyRound, Loader2, LockKeyhole, LogOut, Save, Share2, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
@@ -48,9 +48,11 @@ import {
   type ArchiveDocument,
   type AuditEntry,
   type Contract,
+  type Department,
   type DocumentShare,
   type DocumentVersion,
   type View,
+  type WorkflowRequest,
 } from "@/lib/archidoc";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { sha256File, uid } from "@/lib/crypto";
@@ -65,6 +67,7 @@ import {
   fetchDocumentShares,
   fetchProfile,
   fetchTrashedDocuments,
+  fetchWorkflowRequests,
   getSession,
   loadBackendData,
   revokeDocumentShare,
@@ -79,6 +82,8 @@ import {
   signedDownloadUrl,
   signOut,
   trashDocument,
+  updateDocumentMetadata,
+  updateOwnProfile,
   updatePassword,
   type Profile,
 } from "@/lib/backend";
@@ -136,6 +141,9 @@ export default function App() {
   const [contracts, setContracts] = useState<Contract[]>(() => isSupabaseConfigured ? [] : loadState("archidoc-contracts-v1", INITIAL_CONTRACTS));
   const [alerts, setAlerts] = useState<AlertItem[]>(() => isSupabaseConfigured ? [] : loadState("archidoc-alerts-v1", INITIAL_ALERTS));
   const [audit, setAudit] = useState<AuditEntry[]>(() => isSupabaseConfigured ? [] : loadState("archidoc-audit-v1", INITIAL_AUDIT));
+  const [workflowRequests, setWorkflowRequests] = useState<WorkflowRequest[]>([]);
+  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
+  const [documentsDepartmentFilter, setDocumentsDepartmentFilter] = useState<Department | "all" | undefined>(undefined);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [newDocumentOpen, setNewDocumentOpen] = useState(false);
@@ -242,13 +250,14 @@ export default function App() {
     if (!backendActive || !session || !profileChecked || profile?.status === "Désactivé") return;
     let cancelled = false;
     setDataLoading(true);
-    loadBackendData()
-      .then((data) => {
+    Promise.all([loadBackendData(), fetchWorkflowRequests().catch(() => [] as WorkflowRequest[])])
+      .then(([data, workflows]) => {
         if (cancelled) return;
         setDocuments(data.documents);
         setContracts(data.contracts);
         setAlerts(data.alerts);
         setAudit(data.audit);
+        setWorkflowRequests(workflows);
       })
       .catch((error) => {
         if (!cancelled) notify("Chargement impossible", errorMessage(error), "error");
@@ -638,6 +647,20 @@ export default function App() {
     notify(next ? "Gel juridique activé" : "Gel juridique levé", next ? `La destruction de ${doc.reference} est bloquée.` : `${doc.reference} peut de nouveau suivre son cycle de vie.`, next ? "warning" : "success");
   }, [addAudit, backendActive, notify]);
 
+  const updateDocument = useCallback(async (
+    doc: ArchiveDocument,
+    changes: Partial<Pick<ArchiveDocument, "title" | "party" | "confidentiality" | "retention" | "lifecycle" | "paperLocation" | "tags">>,
+  ) => {
+    if (backendActive) {
+      await updateDocumentMetadata(doc.id, changes);
+    }
+    const updated: ArchiveDocument = { ...doc, ...changes };
+    setDocuments((prev) => prev.map((item) => (item.id === doc.id ? updated : item)));
+    setSelectedDocument((prev) => (prev && prev.id === doc.id ? updated : prev));
+    addAudit("Modification", `Métadonnées mises à jour — ${updated.title}`, updated.reference);
+    notify("Document mis à jour", `${updated.reference} a été enregistré.`, "success");
+  }, [addAudit, backendActive, notify]);
+
   const createContract = useCallback(async (contract: Contract) => {
     if (backendActive && session) {
       await persistContract(contract, session.user.id);
@@ -726,11 +749,28 @@ export default function App() {
 
   const unreadAlerts = alerts.filter((alert) => !alert.treated).length;
   const canManageTrash = !backendActive || ["admin", "archiviste"].includes(profile?.role ?? "");
+  const canEditDocuments = !backendActive || ["admin", "archiviste", "juriste", "responsable", "collaborateur"].includes(profile?.role ?? "");
   const canEditContracts = !backendActive || ["admin", "archiviste", "juriste", "responsable"].includes(profile?.role ?? "");
   const selectedContractFresh = useMemo(() => selectedContract ? contracts.find((c) => c.id === selectedContract.id) ?? selectedContract : null, [contracts, selectedContract]);
 
   const navigate = (next: View) => {
+    if (next !== "documents") setDocumentsDepartmentFilter(undefined);
+    if (next !== "workflows") setSelectedWorkflowId(null);
     setView(next);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const openDepartmentDocuments = (department: Department) => {
+    setDocumentsDepartmentFilter(department);
+    setView("documents");
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const openWorkflowRequest = (workflowId?: string) => {
+    setSelectedWorkflowId(workflowId ?? null);
+    setView("workflows");
     setSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -847,9 +887,11 @@ export default function App() {
                 documents={documents}
                 contracts={contracts}
                 alerts={alerts}
+                workflowRequests={workflowRequests}
                 onOpenDocument={openDocument}
                 onOpenContract={openContract}
                 onNavigate={navigate}
+                onOpenWorkflow={openWorkflowRequest}
                 onSearch={() => setSearchOpen(true)}
                 onNewDocument={openNewDocument}
                 onNewContract={() => setNewContractOpen(true)}
@@ -859,7 +901,7 @@ export default function App() {
                 userName={activeUser.firstName}
               />
             )}
-            {view === "documents" && <DocumentsView documents={documents} trash={trash} canManageTrash={canManageTrash} demoData={!backendActive} onOpenDocument={openDocument} onDownloadDocument={downloadDocument} onNewDocument={openNewDocument} onShareDocument={shareDoc} onMoveToTrash={moveDocumentToTrash} onRestoreDocument={restoreFromTrash} onPurgeDocument={purgeDocument} onToggleLegalHold={toggleLegalHold} onToast={notify} />}
+            {view === "documents" && <DocumentsView documents={documents} trash={trash} canManageTrash={canManageTrash} demoData={!backendActive} initialDepartment={documentsDepartmentFilter} onOpenDocument={openDocument} onDownloadDocument={downloadDocument} onNewDocument={openNewDocument} onShareDocument={shareDoc} onMoveToTrash={moveDocumentToTrash} onRestoreDocument={restoreFromTrash} onPurgeDocument={purgeDocument} onToggleLegalHold={toggleLegalHold} onToast={notify} />}
             {view === "contracts" && <ContractsView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onCreateAlert={createContractAlert} onToast={notify} />}
             {view === "calendar" && <CalendarView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onToast={notify} />}
             {view === "alerts" && <AlertsView alerts={alerts} contracts={contracts} onMarkAlert={markAlert} onMarkAllAlerts={markAllAlerts} onOpenContract={openContract} onNavigate={navigate} onToast={notify} />}
@@ -868,11 +910,13 @@ export default function App() {
                 backendActive={backendActive}
                 canValidate={!backendActive || ["admin", "archiviste", "juriste", "responsable", "direction"].includes(profile?.role ?? "")}
                 canConfigureRules={!backendActive || ["admin", "juriste", "direction"].includes(profile?.role ?? "")}
+                initialSelectedId={selectedWorkflowId}
                 userId={session?.user.id}
                 userName={activeUser.name}
                 userInitials={activeUser.initials}
                 documents={documents}
                 contracts={contracts}
+                onRequestsChange={setWorkflowRequests}
                 onOpenDocument={openDocument}
                 onOpenContract={openContract}
                 onAudit={(action, target, ref) => addAudit(action, target, ref)}
@@ -886,6 +930,7 @@ export default function App() {
                 backendActive={backendActive}
                 canManagePlans={!backendActive || ["admin", "archiviste"].includes(profile?.role ?? "")}
                 userId={session?.user.id}
+                onOpenDepartment={openDepartmentDocuments}
                 onToast={notify}
               />
             )}
@@ -905,11 +950,14 @@ export default function App() {
         contract={selectedDocument?.contractId ? contracts.find((c) => c.id === selectedDocument.contractId) : undefined}
         auditEntries={audit}
         currentUserName={activeUser.name}
+        canEdit={canEditDocuments}
         onClose={() => setSelectedDocument(null)}
         onDownload={downloadDocument}
         onShare={shareDoc}
         onOpenContract={openContract}
         onToggleLegalHold={toggleLegalHold}
+        onUpdateDocument={updateDocument}
+        onMoveToTrash={moveDocumentToTrash}
         onUploadVersion={uploadDocumentVersion}
         onDownloadVersion={downloadDocumentVersion}
         onPrint={(doc) => addAudit("Impression", doc.title, doc.reference)}
@@ -943,10 +991,12 @@ export default function App() {
       {profileOpen && (
         <ProfileDialog
           user={activeUser}
+          userId={session?.user.id}
           department={profile?.department ?? null}
           twoFactor={profile?.twoFactor ?? false}
           backendActive={backendActive}
           recoveryNotice={recoveryNotice}
+          onProfileUpdated={(updated) => setProfile((prev) => (prev ? { ...prev, fullName: updated.fullName, initials: updated.initials } : prev))}
           onClose={() => { setProfileOpen(false); setRecoveryNotice(false); }}
           onToast={notify}
         />
@@ -958,24 +1008,48 @@ export default function App() {
 
 function ProfileDialog({
   user,
+  userId,
   department,
   twoFactor,
   backendActive,
   recoveryNotice,
+  onProfileUpdated,
   onClose,
   onToast,
 }: {
   user: { name: string; email: string; role: string; initials: string };
+  userId?: string;
   department: string | null;
   twoFactor: boolean;
   backendActive: boolean;
   recoveryNotice: boolean;
+  onProfileUpdated: (updated: { fullName: string; initials: string }) => void;
   onClose: () => void;
   onToast: (title: string, description?: string, kind?: ToastKind) => void;
 }) {
+  const [fullName, setFullName] = useState(user.name);
+  const [savingName, setSavingName] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const saveName = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!userId || !fullName.trim()) {
+      onToast("Nom requis", "Renseignez votre nom complet.", "error");
+      return;
+    }
+    setSavingName(true);
+    try {
+      const updated = await updateOwnProfile(userId, fullName);
+      onProfileUpdated(updated);
+      onToast("Profil mis à jour", "Votre nom d’affichage a été enregistré.", "success");
+    } catch (error) {
+      onToast("Mise à jour impossible", errorMessage(error), "error");
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   const savePassword = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -1030,20 +1104,34 @@ function ProfileDialog({
         </div>
 
         {backendActive ? (
-          <form onSubmit={savePassword} className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
-            <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><KeyRound size={15} className="text-brand-700" /> Changer mon mot de passe</h3>
-            <Field label="Nouveau mot de passe" hint="8 caractères minimum">
-              <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
-            </Field>
-            <Field label="Confirmer le mot de passe">
-              <Input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
-            </Field>
-            <div className="flex justify-end pt-1">
-              <Button type="submit" size="sm" variant="primary" disabled={saving}>
-                {saving ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />} Mettre à jour
-              </Button>
-            </div>
-          </form>
+          <>
+            <form onSubmit={saveName} className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+              <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><UserRound size={15} className="text-brand-700" /> Identité d’affichage</h3>
+              <Field label="Nom complet" required>
+                <div className="flex gap-2">
+                  <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Prénom Nom" />
+                  <Button type="submit" size="sm" variant="secondary" disabled={savingName || fullName.trim() === user.name}>
+                    {savingName ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Enregistrer
+                  </Button>
+                </div>
+              </Field>
+            </form>
+
+            <form onSubmit={savePassword} className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+              <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"><KeyRound size={15} className="text-brand-700" /> Changer mon mot de passe</h3>
+              <Field label="Nouveau mot de passe" hint="8 caractères minimum">
+                <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+              </Field>
+              <Field label="Confirmer le mot de passe">
+                <Input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+              </Field>
+              <div className="flex justify-end pt-1">
+                <Button type="submit" size="sm" variant="primary" disabled={saving}>
+                  {saving ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />} Mettre à jour
+                </Button>
+              </div>
+            </form>
+          </>
         ) : (
           <p className="rounded-xl bg-slate-50 px-3.5 py-3 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
             Mode démonstration locale : les habilitations et le changement de mot de passe sont disponibles lorsque le backend Supabase est actif.

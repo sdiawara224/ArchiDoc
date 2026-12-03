@@ -63,15 +63,18 @@ import {
   type ArchiveDocument,
   type Contract,
   type View,
+  type WorkflowRequest,
 } from "@/lib/archidoc";
 
 interface DashboardProps {
   documents: ArchiveDocument[];
   contracts: Contract[];
   alerts: AlertItem[];
+  workflowRequests?: WorkflowRequest[];
   onOpenDocument: (doc: ArchiveDocument) => void;
   onOpenContract: (contract: Contract) => void;
   onNavigate: (view: View) => void;
+  onOpenWorkflow?: (workflowId?: string) => void;
   onSearch: () => void;
   onNewDocument: () => void;
   onNewContract: () => void;
@@ -98,9 +101,11 @@ export default function Dashboard({
   documents,
   contracts,
   alerts,
+  workflowRequests,
   onOpenDocument,
   onOpenContract,
   onNavigate,
+  onOpenWorkflow,
   onSearch,
   onNewDocument,
   onNewContract,
@@ -128,20 +133,37 @@ export default function Dashboard({
   }), [documents, demoData]);
   const chartData = range === "6m" ? activityData.slice(-6) : activityData;
 
-  const backendValidations = useMemo(() => contracts
-    .filter((contract) => ["En validation", "En attente de signature"].includes(contract.status))
-    .map((contract) => ({
-      id: contract.id,
-      title: contract.title,
-      ref: contract.reference,
-      requester: contract.manager,
-      initials: contract.manager.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(),
-      color: contract.status === "En validation" ? "from-sky-500 to-cyan-600" : "from-brand-400 to-brand-500",
-      step: contract.status === "En validation" ? "Validation en cours" : "Signature en cours",
-      amount: contract.amount,
-      due: deadlineLabel(contract.noticeDeadline),
-      urgent: daysUntil(contract.noticeDeadline) <= 1,
-    })), [contracts]);
+  const backendValidations = useMemo(() => {
+    const pendingRequests = (workflowRequests ?? []).filter((req) => req.status === "En attente");
+    if (pendingRequests.length > 0) {
+      return pendingRequests.slice(0, 4).map((req) => ({
+        id: req.id,
+        title: req.title,
+        ref: req.reference,
+        requester: req.requester,
+        initials: req.initials,
+        color: req.color,
+        step: req.step,
+        amount: req.amount,
+        due: /^\d{4}-\d{2}-\d{2}$/.test(req.due) ? deadlineLabel(req.due) : req.due,
+        urgent: req.priority !== "Normale",
+      }));
+    }
+    return contracts
+      .filter((contract) => ["En validation", "En attente de signature"].includes(contract.status))
+      .map((contract) => ({
+        id: contract.id,
+        title: contract.title,
+        ref: contract.reference,
+        requester: contract.manager,
+        initials: contract.manager.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(),
+        color: contract.status === "En validation" ? "from-sky-500 to-cyan-600" : "from-brand-400 to-brand-500",
+        step: contract.status === "En validation" ? "Validation en cours" : "Signature en cours",
+        amount: contract.amount,
+        due: deadlineLabel(contract.noticeDeadline),
+        urgent: daysUntil(contract.noticeDeadline) <= 1,
+      }));
+  }, [contracts, workflowRequests]);
   const pendingValidations = demoData ? validations : backendValidations;
   const criticalTitles = criticalAlerts
     .map((alert) => contracts.find((contract) => contract.id === alert.contractId)?.title)
@@ -407,7 +429,7 @@ export default function Dashboard({
                 </div>
                 <div className="mt-2.5 flex items-center justify-between pl-10">
                   <span className="text-[10px] text-slate-400"><Clock3 size={11} className="mr-1 inline" />{item.due}</span>
-                  <button type="button" onClick={() => onNavigate("workflows")} className="text-[11px] font-semibold text-brand-700 hover:text-brand-800 dark:text-brand-300">Examiner</button>
+                  <button type="button" onClick={() => (onOpenWorkflow ? onOpenWorkflow(item.id) : onNavigate("workflows"))} className="text-[11px] font-semibold text-brand-700 hover:text-brand-800 dark:text-brand-300">Examiner</button>
                 </div>
               </div>
             ))}

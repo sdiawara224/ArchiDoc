@@ -1,11 +1,11 @@
 # Backend Supabase d’ArchiDoc
 
-Projet provisionné : **ArchiDoc** (`phnjewkjmwdwykjvtwep`), région `eu-central-1`, créé le 3 décembre 2026. Les migrations `0001_archidoc_init.sql`, `0002_security_hardening.sql` et `0003_access_trash_integrity.sql` sont appliquées et le bucket privé `archives` est actif.
+Projet provisionné : **ArchiDoc** (`phnjewkjmwdwykjvtwep`), région `eu-central-1`, créé le 3 décembre 2026. Les migrations `0001_archidoc_init.sql` à `0005_workflows_and_classification.sql` sont appliquées et le bucket privé `archives` est actif.
 
 Le frontend fonctionne sans configuration en **mode démonstration locale**. Pour activer l’authentification, PostgreSQL, le stockage privé et l’audit partagé sur un autre environnement :
 
 1. Créer un projet Supabase (ou utiliser un projet validé par l’administrateur).
-2. Exécuter les fichiers de `supabase/migrations/` dans l’ordre (`0001`, `0002`, puis `0003`) dans le SQL Editor, ou via `supabase db push`.
+2. Exécuter les fichiers de `supabase/migrations/` dans l’ordre (`0001` à `0005`) dans le SQL Editor, ou via `supabase db push`.
 3. Dans **Authentication → URL Configuration**, définir :
    - Site URL : `https://archidoc-kappa.vercel.app`
    - Redirect URLs : `https://archidoc-kappa.vercel.app/**` et `http://localhost:5173/**`

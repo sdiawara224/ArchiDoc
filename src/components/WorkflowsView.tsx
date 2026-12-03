@@ -43,11 +43,13 @@ interface WorkflowsViewProps {
   backendActive?: boolean;
   canValidate?: boolean;
   canConfigureRules?: boolean;
+  initialSelectedId?: string | null;
   userId?: string;
   userName?: string;
   userInitials?: string;
   documents?: ArchiveDocument[];
   contracts?: Contract[];
+  onRequestsChange?: (requests: WorkflowRequest[]) => void;
   onOpenDocument?: (doc: ArchiveDocument) => void;
   onOpenContract?: (contract: Contract) => void;
   onAudit?: (action: "Validation" | "Création", target: string, ref: string) => void;
@@ -93,11 +95,13 @@ export default function WorkflowsView({
   backendActive = false,
   canValidate = true,
   canConfigureRules = true,
+  initialSelectedId,
   userId,
   userName = "Utilisateur",
   userInitials = "UT",
   documents = [],
   contracts = [],
+  onRequestsChange,
   onOpenDocument,
   onOpenContract,
   onAudit,
@@ -106,7 +110,7 @@ export default function WorkflowsView({
   const [tasks, setTasks] = useState<WorkflowRequest[]>(() => (backendActive ? [] : loadStored("archidoc-workflow-tasks", initialTasks)));
   const [loading, setLoading] = useState(backendActive);
   const [tab, setTab] = useState<"pending" | "history">("pending");
-  const [selectedId, setSelectedId] = useState<string>(() => (backendActive ? "" : initialTasks[0].id));
+  const [selectedId, setSelectedId] = useState<string>(() => initialSelectedId || (backendActive ? "" : initialTasks[0].id));
   const [comment, setComment] = useState("");
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [delegation, setDelegation] = useState(() => loadStored("archidoc-workflow-delegation", false));
@@ -136,6 +140,7 @@ export default function WorkflowsView({
     try {
       const [remoteTasks, remoteRules] = await Promise.all([fetchWorkflowRequests(), fetchWorkflowRules()]);
       setTasks(remoteTasks);
+      onRequestsChange?.(remoteTasks);
       setRules(remoteRules.length > 0 ? remoteRules : initialRules);
       setSelectedId((prev) => (prev && remoteTasks.some((t) => t.id === prev) ? prev : remoteTasks.find((t) => t.status === "En attente")?.id ?? remoteTasks[0]?.id ?? ""));
     } catch (error) {
@@ -143,7 +148,20 @@ export default function WorkflowsView({
     } finally {
       setLoading(false);
     }
-  }, [backendActive, onToast]);
+  }, [backendActive, onRequestsChange, onToast]);
+
+  useEffect(() => {
+    if (initialSelectedId) {
+      setTab("pending");
+      setSelectedId(initialSelectedId);
+    }
+  }, [initialSelectedId]);
+
+  useEffect(() => {
+    if (backendActive) {
+      onRequestsChange?.(tasks);
+    }
+  }, [backendActive, onRequestsChange, tasks]);
 
   useEffect(() => {
     if (backendActive) {
