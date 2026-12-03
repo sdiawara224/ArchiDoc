@@ -30,6 +30,8 @@ npm install
 npm run dev -- --host 0.0.0.0
 ```
 
+Sans fichier d’environnement, l’application démarre en démonstration locale. Pour le backend, copier `.env.example` vers `.env.local` et renseigner l’URL et la clé publique `anon` du projet Supabase.
+
 ## Vérification
 
 ```bash
