@@ -1,239 +1,317 @@
-import { useEffect, useMemo, useState } from "react";
-import { Files, Euro, BadgeCheck, HardDrive } from "lucide-react";
-
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Copy, Share2, ShieldCheck } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
-import FiltersBar, { type SegmentOption } from "@/components/FiltersBar";
-import KpiCard from "@/components/KpiCard";
-import LineChartCard, { type LinePoint } from "@/components/LineChartCard";
-import BarChartCard, { type BarDatum } from "@/components/BarChartCard";
-import DonutChartCard, { type DonutDatum } from "@/components/DonutChartCard";
-import DepartementsCard, { type DeptDatum } from "@/components/DepartementsCard";
-import DataTable from "@/components/DataTable";
-
+import Dashboard from "@/components/Dashboard";
+import DocumentsView from "@/components/DocumentsView";
+import ContractsView from "@/components/ContractsView";
+import CalendarView from "@/components/CalendarView";
+import AlertsView from "@/components/AlertsView";
+import WorkflowsView from "@/components/WorkflowsView";
+import ClassificationView from "@/components/ClassificationView";
+import ReportsView from "@/components/ReportsView";
+import AuditView from "@/components/AuditView";
+import UsersView from "@/components/UsersView";
+import SettingsView from "@/components/SettingsView";
+import SearchPalette from "@/components/SearchPalette";
+import { ContractDetails, DocumentDetails } from "@/components/Details";
+import { NewContractModal, NewDocumentModal } from "@/components/Forms";
 import {
-  CATEGORIES,
-  STATUSES,
-  DATA_START,
-  generateRecords,
-  rangeStart,
-  fmtAxis,
+  Badge,
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  Modal,
+  Toasts,
+  downloadBlob,
+  type ToastKind,
+  type ToastMessage,
+} from "@/components/ui";
+import {
+  CURRENT_USER,
+  INITIAL_ALERTS,
+  INITIAL_AUDIT,
+  INITIAL_CONTRACTS,
+  INITIAL_DOCUMENTS,
   fmtBytes,
-  fmtCurrencyCompact,
-  fmtNumber,
-  type ArchiveRecord,
-  type RangePreset,
-  type Status,
-} from "@/lib/data";
+  fmtDate,
+  type AlertItem,
+  type ArchiveDocument,
+  type AuditEntry,
+  type Contract,
+  type View,
+} from "@/lib/archidoc";
 
-const STATUS_COLORS: Record<Status, string> = {
-  Actif: "#10b981",
-  "En révision": "#f59e0b",
-  Archivé: "#6366f1",
-  Expiré: "#f43f5e",
-};
-
-const SPARK_BUCKETS = 12;
-
-function bucketize(records: ArchiveRecord[], start: Date, end: Date, n: number, metric: (r: ArchiveRecord) => number): number[] {
-  const span = end.getTime() - start.getTime();
-  const buckets = new Array(n).fill(0) as number[];
-  if (span <= 0) return buckets;
-  for (const r of records) {
-    const t = r.date.getTime();
-    const i = Math.floor(((t - start.getTime()) / span) * n);
-    if (i >= 0 && i < n) buckets[i] += metric(r);
+function loadState<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as T : fallback;
+  } catch {
+    return fallback;
   }
-  return buckets;
-}
-
-function trendOf(current: number, previous: number | null): number | null {
-  if (previous === null || previous === 0) return null;
-  return (current - previous) / previous;
 }
 
 export default function App() {
-  const records = useMemo(() => generateRecords(730), []);
-  const end = useMemo(() => new Date(), []);
-
+  const [view, setView] = useState<View>("dashboard");
   const [dark, setDark] = useState<boolean>(() => {
     try {
-      const stored = localStorage.getItem("archivage-theme");
+      const stored = localStorage.getItem("archidoc-theme");
       if (stored) return stored === "dark";
       return window.matchMedia("(prefers-color-scheme: dark)").matches;
     } catch {
       return false;
     }
   });
-  const [range, setRange] = useState<RangePreset>("90d");
-  const [segment, setSegment] = useState<string>("all");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [documents, setDocuments] = useState<ArchiveDocument[]>(() => loadState("archidoc-documents-v1", INITIAL_DOCUMENTS));
+  const [contracts, setContracts] = useState<Contract[]>(() => loadState("archidoc-contracts-v1", INITIAL_CONTRACTS));
+  const [alerts, setAlerts] = useState<AlertItem[]>(() => loadState("archidoc-alerts-v1", INITIAL_ALERTS));
+  const [audit, setAudit] = useState<AuditEntry[]>(() => loadState("archidoc-audit-v1", INITIAL_AUDIT));
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [newDocumentOpen, setNewDocumentOpen] = useState(false);
+  const [newContractOpen, setNewContractOpen] = useState(false);
+  const [selectedDocument, setSelectedDocument] = useState<ArchiveDocument | null>(null);
+  const [selectedContract, setSelectedContract] = useState<Contract | null>(null);
+  const [shareDocument, setShareDocument] = useState<ArchiveDocument | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    try {
-      localStorage.setItem("archivage-theme", dark ? "dark" : "light");
-    } catch {
-      /* stockage indisponible */
-    }
+    try { localStorage.setItem("archidoc-theme", dark ? "dark" : "light"); } catch { /* stockage indisponible */ }
   }, [dark]);
 
-  const start = useMemo(() => rangeStart(range), [range]);
+  useEffect(() => { try { localStorage.setItem("archidoc-documents-v1", JSON.stringify(documents)); } catch { /* stockage indisponible */ } }, [documents]);
+  useEffect(() => { try { localStorage.setItem("archidoc-contracts-v1", JSON.stringify(contracts)); } catch { /* stockage indisponible */ } }, [contracts]);
+  useEffect(() => { try { localStorage.setItem("archidoc-alerts-v1", JSON.stringify(alerts)); } catch { /* stockage indisponible */ } }, [alerts]);
+  useEffect(() => { try { localStorage.setItem("archidoc-audit-v1", JSON.stringify(audit)); } catch { /* stockage indisponible */ } }, [audit]);
 
-  const baseFiltered = useMemo(
-    () => records.filter((r) => r.date >= start && r.date <= end),
-    [records, start, end]
-  );
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLocaleLowerCase("fr") === "k") {
+        e.preventDefault();
+        setSearchOpen((open) => !open);
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, []);
 
-  const filtered = useMemo(
-    () => (segment === "all" ? baseFiltered : baseFiltered.filter((r) => r.category === segment)),
-    [baseFiltered, segment]
-  );
+  const notify = useCallback((title: string, description?: string, kind: ToastKind = "info") => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, title, description, kind }]);
+    window.setTimeout(() => setToasts((prev) => prev.filter((toast) => toast.id !== id)), 5200);
+  }, []);
 
-  const prev = useMemo(() => {
-    const span = end.getTime() - start.getTime();
-    const prevStart = new Date(start.getTime() - span);
-    if (prevStart.getTime() < DATA_START.getTime()) return null;
-    const pool = records.filter((r) => r.date >= prevStart && r.date < start);
-    return segment === "all" ? pool : pool.filter((r) => r.category === segment);
-  }, [records, start, end, segment]);
+  const addAudit = useCallback((action: AuditEntry["action"], target: string, targetRef: string) => {
+    const entry: AuditEntry = {
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      date: new Date().toISOString(),
+      user: CURRENT_USER.name,
+      role: CURRENT_USER.role,
+      action,
+      target,
+      targetRef,
+      ip: "197.149.22.10",
+      result: "Succès",
+    };
+    setAudit((prev) => [entry, ...prev].slice(0, 250));
+  }, []);
 
-  // --- KPIs ---
-  const kpi = useMemo(() => {
-    const sum = (list: ArchiveRecord[], fn: (r: ArchiveRecord) => number) => list.reduce((s, r) => s + fn(r), 0);
-    const metrics = [
-      { key: "total", label: "Total documents", fn: () => 1, spark: () => 1, fmt: fmtNumber },
-      { key: "valeur", label: "Valeur des contrats", fn: (r: ArchiveRecord) => r.value, spark: (r: ArchiveRecord) => r.value, fmt: fmtCurrencyCompact },
-      { key: "actifs", label: "Documents actifs", fn: (r: ArchiveRecord) => (r.status === "Actif" ? 1 : 0), spark: (r: ArchiveRecord) => (r.status === "Actif" ? 1 : 0), fmt: fmtNumber },
-      { key: "taille", label: "Taille totale", fn: (r: ArchiveRecord) => r.sizeBytes, spark: (r: ArchiveRecord) => r.sizeBytes, fmt: fmtBytes },
-    ] as const;
+  const openDocument = useCallback((doc: ArchiveDocument) => {
+    setSelectedContract(null);
+    setSelectedDocument(doc);
+    addAudit("Consultation", doc.title, doc.reference);
+  }, [addAudit]);
 
-    return metrics.map((m) => {
-      const current = sum(filtered, m.fn);
-      const previous = prev ? sum(prev, m.fn) : null;
-      return {
-        ...m,
-        current,
-        trend: trendOf(current, previous),
-        spark: bucketize(filtered, start, end, SPARK_BUCKETS, (r) => m.spark(r)),
-      };
-    });
-  }, [filtered, prev, start, end]);
+  const openContract = useCallback((contract: Contract) => {
+    setSelectedDocument(null);
+    setSelectedContract(contract);
+    addAudit("Consultation", contract.title, contract.reference);
+  }, [addAudit]);
 
-  // --- Graphiques ---
-  const lineData = useMemo<LinePoint[]>(() => {
-    const span = end.getTime() - start.getTime();
-    const days = span / 86_400_000;
-    const n = days <= 40 ? 10 : days <= 100 ? 12 : 14;
-    const ajoutes = bucketize(filtered, start, end, n, () => 1);
-    const archives = bucketize(filtered.filter((r) => r.status === "Archivé"), start, end, n, () => 1);
-    return ajoutes.map((a, i) => ({
-      label: fmtAxis(new Date(start.getTime() + (span * (i + 0.5)) / n)),
-      ajoutes: a,
-      archives: archives[i],
-    }));
-  }, [filtered, start, end]);
+  const downloadDocument = useCallback((doc: ArchiveDocument) => {
+    const content = [
+      "ARCHIDOC — COPIE DE CONSULTATION",
+      "================================",
+      `Référence : ${doc.reference}`,
+      `Titre : ${doc.title}`,
+      `Type : ${doc.type}`,
+      `Service : ${doc.department}`,
+      `Date : ${fmtDate(doc.date)}`,
+      `Auteur : ${doc.author}`,
+      `Tiers : ${doc.party}`,
+      `Confidentialité : ${doc.confidentiality}`,
+      `Conservation : ${doc.retention}`,
+      `Cycle de vie : ${doc.lifecycle}`,
+      `Version : ${doc.version}`,
+      `Format : ${doc.format}`,
+      `Taille : ${fmtBytes(doc.size)}`,
+      `Empreinte SHA-256 : ${doc.hash}`,
+      "",
+      `Téléchargé par ${CURRENT_USER.name} le ${new Date().toLocaleString("fr-FR")}.`,
+      "Ce fichier de démonstration représente la copie archivistique. Le binaire original est conservé dans le stockage sécurisé.",
+    ].join("\n");
+    downloadBlob(content, `${doc.reference}-copie.txt`);
+    addAudit("Téléchargement", doc.title, doc.reference);
+    notify("Téléchargement journalisé", `${doc.reference} · ${fmtBytes(doc.size)} · Empreinte incluse.`, "success");
+  }, [addAudit, notify]);
 
-  const barData = useMemo<BarDatum[]>(() => {
-    const counts = new Map<string, number>();
-    for (const c of CATEGORIES) counts.set(c, 0);
-    for (const r of filtered) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
-    return CATEGORIES.map((c) => ({ name: c, count: counts.get(c) ?? 0 })).filter((d) => d.count > 0);
-  }, [filtered]);
+  const shareDoc = useCallback((doc: ArchiveDocument) => {
+    setShareDocument(doc);
+    addAudit("Partage", doc.title, doc.reference);
+  }, [addAudit]);
 
-  const donutData = useMemo<DonutDatum[]>(() => {
-    return STATUSES.map((s) => ({
-      name: s,
-      value: filtered.filter((r) => r.status === s).length,
-      color: STATUS_COLORS[s],
-    })).filter((d) => d.value > 0);
-  }, [filtered]);
+  const markAlert = useCallback((id: string) => {
+    setAlerts((prev) => prev.map((alert) => alert.id === id ? { ...alert, treated: true } : alert));
+    const alert = alerts.find((a) => a.id === id);
+    const contract = contracts.find((c) => c.id === alert?.contractId);
+    if (contract) addAudit("Modification", `Alerte traitée — ${contract.title}`, contract.reference);
+  }, [alerts, contracts, addAudit]);
 
-  const deptData = useMemo<DeptDatum[]>(() => {
-    const counts = new Map<string, number>();
-    for (const r of filtered) counts.set(r.owner, (counts.get(r.owner) ?? 0) + 1);
-    return [...counts.entries()]
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [filtered]);
+  const markAllAlerts = useCallback(() => {
+    setAlerts((prev) => prev.map((alert) => ({ ...alert, treated: true })));
+    addAudit("Modification", "Traitement groupé des alertes", "ALERTES");
+    notify("Alertes traitées", "Toutes les alertes ont été marquées comme traitées.", "success");
+  }, [addAudit, notify]);
 
-  const segments = useMemo<SegmentOption[]>(() => {
-    const counts = new Map<string, number>();
-    for (const r of baseFiltered) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
-    return [
-      { value: "all", label: "Toutes catégories", count: baseFiltered.length },
-      ...CATEGORIES.map((c) => ({ value: c as string, label: c, count: counts.get(c) ?? 0 })),
-    ];
-  }, [baseFiltered]);
+  const createDocument = useCallback((doc: ArchiveDocument) => {
+    setDocuments((prev) => [doc, ...prev]);
+    addAudit("Création", doc.title, doc.reference);
+    setSelectedDocument(doc);
+  }, [addAudit]);
 
-  const isFiltered = range !== "90d" || segment !== "all";
+  const createContract = useCallback((contract: Contract) => {
+    setContracts((prev) => [contract, ...prev]);
+    addAudit("Création", contract.title, contract.reference);
+    setSelectedContract(contract);
+  }, [addAudit]);
 
-  const icons = [Files, Euro, BadgeCheck, HardDrive] as const;
-  const accents = ["indigo", "emerald", "amber", "sky"] as const;
+  const updateContract = useCallback((updated: Contract) => {
+    setContracts((prev) => prev.map((contract) => contract.id === updated.id ? updated : contract));
+    setSelectedContract(updated);
+    addAudit("Modification", updated.title, updated.reference);
+  }, [addAudit]);
+
+  const resetData = useCallback(() => {
+    try {
+      ["archidoc-documents-v1", "archidoc-contracts-v1", "archidoc-alerts-v1", "archidoc-audit-v1", "archidoc-settings"].forEach((key) => localStorage.removeItem(key));
+    } catch { /* stockage indisponible */ }
+    setDocuments(INITIAL_DOCUMENTS);
+    setContracts(INITIAL_CONTRACTS);
+    setAlerts(INITIAL_ALERTS);
+    setAudit(INITIAL_AUDIT);
+    setSelectedDocument(null);
+    setSelectedContract(null);
+    notify("Données réinitialisées", "Le jeu de démonstration a été restauré.", "success");
+  }, [notify]);
+
+  const unreadAlerts = alerts.filter((alert) => !alert.treated).length;
+  const selectedContractFresh = useMemo(() => selectedContract ? contracts.find((c) => c.id === selectedContract.id) ?? selectedContract : null, [contracts, selectedContract]);
+
+  const navigate = (next: View) => {
+    setView(next);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
     <div className="page-bg min-h-screen font-sans text-slate-800 dark:text-slate-200">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} view={view} onNavigate={navigate} alertCount={unreadAlerts} />
 
-      <div className="lg:pl-[272px]">
-        <Header dark={dark} onToggleTheme={() => setDark((v) => !v)} onOpenMenu={() => setSidebarOpen(true)} />
+      <div className="lg:pl-[270px]">
+        <Header
+          view={view}
+          dark={dark}
+          onToggleTheme={() => setDark((value) => !value)}
+          onOpenMenu={() => setSidebarOpen(true)}
+          onOpenSearch={() => setSearchOpen(true)}
+          onNewDocument={() => setNewDocumentOpen(true)}
+          onNewContract={() => setNewContractOpen(true)}
+          alerts={alerts}
+          contracts={contracts}
+          onMarkAlert={markAlert}
+          onMarkAllAlerts={markAllAlerts}
+          onOpenContract={openContract}
+          onNavigate={navigate}
+          onToast={notify}
+        />
 
-        <main className="mx-auto w-full max-w-[1440px] px-4 pb-14 pt-6 sm:px-6 lg:px-8">
-          <FiltersBar
-            range={range}
-            onRange={setRange}
-            segment={segment}
-            onSegment={setSegment}
-            segments={segments}
-            onReset={() => {
-              setRange("90d");
-              setSegment("all");
-            }}
-            isFiltered={isFiltered}
-          />
-
-          {/* Cartes KPI */}
-          <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-            {kpi.map((k, i) => {
-              const Icon = icons[i];
-              return (
-                <KpiCard
-                  key={k.key}
-                  label={k.label}
-                  value={k.current}
-                  format={k.fmt}
-                  trend={k.trend}
-                  spark={k.spark}
-                  icon={Icon}
-                  accent={accents[i]}
-                  delay={i * 70}
-                />
-              );
-            })}
+        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+          <div key={view} className="animate-fade-in">
+            {view === "dashboard" && (
+              <Dashboard
+                documents={documents}
+                contracts={contracts}
+                alerts={alerts}
+                onOpenDocument={openDocument}
+                onOpenContract={openContract}
+                onNavigate={navigate}
+                onSearch={() => setSearchOpen(true)}
+                onNewDocument={() => setNewDocumentOpen(true)}
+                onNewContract={() => setNewContractOpen(true)}
+                onDownloadDocument={downloadDocument}
+                onMarkAlert={markAlert}
+              />
+            )}
+            {view === "documents" && <DocumentsView documents={documents} onOpenDocument={openDocument} onDownloadDocument={downloadDocument} onNewDocument={() => setNewDocumentOpen(true)} onShareDocument={shareDoc} onToast={notify} />}
+            {view === "contracts" && <ContractsView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onToast={notify} />}
+            {view === "calendar" && <CalendarView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onToast={notify} />}
+            {view === "alerts" && <AlertsView alerts={alerts} contracts={contracts} onMarkAlert={markAlert} onMarkAllAlerts={markAllAlerts} onOpenContract={openContract} onNavigate={navigate} onToast={notify} />}
+            {view === "workflows" && <WorkflowsView onToast={notify} />}
+            {view === "classification" && <ClassificationView onToast={notify} />}
+            {view === "reports" && <ReportsView documents={documents} contracts={contracts} audit={audit} onToast={notify} />}
+            {view === "audit" && <AuditView entries={audit} onToast={notify} />}
+            {view === "users" && <UsersView onToast={notify} />}
+            {view === "settings" && <SettingsView onToast={notify} onResetData={resetData} />}
           </div>
-
-          {/* Chaîne temporelle + statut */}
-          <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <LineChartCard data={lineData} dark={dark} className="xl:col-span-2" />
-            <DonutChartCard data={donutData} />
-          </div>
-
-          {/* Barres + départements */}
-          <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <BarChartCard data={barData} dark={dark} className="xl:col-span-2" />
-            <DepartementsCard data={deptData} />
-          </div>
-
-          {/* Tableau */}
-          <div className="mt-5">
-            <DataTable records={filtered} />
-          </div>
-
-          <footer className="mt-8 text-center text-[11.5px] text-slate-400 dark:text-slate-600">
-            Archivage — Tableau de bord de gestion des contrats · Données d'exemple générées localement
-          </footer>
         </main>
       </div>
+
+      <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} documents={documents} contracts={contracts} onOpenDocument={openDocument} onOpenContract={openContract} />
+      <NewDocumentModal open={newDocumentOpen} onClose={() => setNewDocumentOpen(false)} onCreate={createDocument} onToast={notify} />
+      <NewContractModal open={newContractOpen} onClose={() => setNewContractOpen(false)} onCreate={createContract} onToast={notify} />
+      <DocumentDetails document={selectedDocument} contract={selectedDocument?.contractId ? contracts.find((c) => c.id === selectedDocument.contractId) : undefined} onClose={() => setSelectedDocument(null)} onDownload={downloadDocument} onShare={shareDoc} onOpenContract={openContract} onToast={notify} />
+      <ContractDetails contract={selectedContractFresh} documents={documents} alerts={alerts} onClose={() => setSelectedContract(null)} onOpenDocument={openDocument} onUpdateContract={updateContract} onMarkAlert={markAlert} onToast={notify} />
+      {shareDocument && <ShareDialog document={shareDocument} onClose={() => setShareDocument(null)} onToast={notify} />}
+      <Toasts toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((toast) => toast.id !== id))} />
     </div>
+  );
+}
+
+function ShareDialog({ document, onClose, onToast }: { document: ArchiveDocument; onClose: () => void; onToast: (title: string, description?: string, kind?: ToastKind) => void }) {
+  const [password, setPassword] = useState(true);
+  const [download, setDownload] = useState(false);
+  const [expiry, setExpiry] = useState("7");
+  const [link] = useState(() => `https://archidoc.entreprise.gn/s/${document.id}-${Math.random().toString(36).slice(2, 9)}`);
+
+  const copy = () => {
+    navigator.clipboard?.writeText(link);
+    onToast("Lien copié", "Le partage est protégé et son accès sera journalisé.", "success");
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Partage sécurisé"
+      description="Créez un lien temporaire. Le mot de passe doit être transmis par un canal séparé."
+      size="md"
+      footer={<><Button variant="secondary" onClick={onClose}>Fermer</Button><Button variant="primary" onClick={copy}><Copy size={15} /> Copier le lien</Button></>}
+    >
+      <div className="space-y-4 p-5 sm:p-6">
+        <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><Share2 size={19} /></span><div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{document.title}</p><p className="mt-0.5 font-mono text-[9.5px] text-slate-400">{document.reference}</p></div><Badge tone="amber" className="ml-auto">{document.confidentiality}</Badge></div>
+        <Field label="Lien de partage"><div className="flex gap-2"><Input readOnly value={link} className="font-mono !text-[10px]" /><Button variant="secondary" size="icon" onClick={copy} aria-label="Copier"><Copy size={15} /></Button></div></Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Expiration du lien"><select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] dark:border-slate-700 dark:bg-slate-900"><option value="1">24 heures</option><option value="7">7 jours</option><option value="30">30 jours</option></select></Field>
+          <Field label="Niveau d’accès"><Input readOnly value={download ? "Lecture + téléchargement" : "Lecture seule"} /></Field>
+        </div>
+        <div className="rounded-2xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+          <Checkbox checked={password} onChange={setPassword} label="Exiger un mot de passe" description="Un code à usage unique sera généré" />
+          <Checkbox checked={download} onChange={setDownload} label="Autoriser le téléchargement" description="Sinon, consultation dans la visionneuse uniquement" />
+        </div>
+        <div className="flex items-start gap-2.5 rounded-xl bg-emerald-50/70 p-3.5 text-[10.5px] leading-relaxed text-emerald-700 dark:bg-emerald-500/[0.06] dark:text-emerald-300"><ShieldCheck size={15} className="mt-0.5 shrink-0" /><p>Chaque ouverture sera journalisée avec l’adresse IP et l’horodatage. Le lien pourra être révoqué à tout moment.</p></div>
+      </div>
+    </Modal>
   );
 }

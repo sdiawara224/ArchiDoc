@@ -1,0 +1,428 @@
+import { useMemo, useState } from "react";
+import JSZip from "jszip";
+import {
+  Archive,
+  Bookmark,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Eye,
+  FileArchive,
+  FileSearch,
+  Grid2X2,
+  HardDrive,
+  History,
+  LayoutList,
+  LockKeyhole,
+  MoreHorizontal,
+  RotateCcw,
+  Search,
+  Share2,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
+import {
+  Badge,
+  Button,
+  ConfidentialityBadge,
+  DocumentIcon,
+  EmptyState,
+  FileTypeBadge,
+  PageHeader,
+  Select,
+  documentToCSV,
+  downloadBlob,
+} from "@/components/ui";
+import {
+  DEPARTMENTS,
+  DOCUMENT_TYPES,
+  cn,
+  fmtBytes,
+  fmtDate,
+  fmtNumber,
+  type ArchiveDocument,
+  type Confidentiality,
+  type Department,
+  type DocumentType,
+  type Lifecycle,
+} from "@/lib/archidoc";
+
+interface DocumentsViewProps {
+  documents: ArchiveDocument[];
+  onOpenDocument: (doc: ArchiveDocument) => void;
+  onDownloadDocument: (doc: ArchiveDocument) => void;
+  onNewDocument: () => void;
+  onShareDocument: (doc: ArchiveDocument) => void;
+  onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
+}
+
+const PAGE_SIZE = 8;
+
+export default function DocumentsView({
+  documents,
+  onOpenDocument,
+  onDownloadDocument,
+  onNewDocument,
+  onShareDocument,
+  onToast,
+}: DocumentsViewProps) {
+  const [query, setQuery] = useState("");
+  const [department, setDepartment] = useState<Department | "all">("all");
+  const [type, setType] = useState<DocumentType | "all">("all");
+  const [confidentiality, setConfidentiality] = useState<Confidentiality | "all">("all");
+  const [lifecycle, setLifecycle] = useState<Lifecycle | "all">("all");
+  const [sort, setSort] = useState<"recent" | "oldest" | "title" | "size">("recent");
+  const [layout, setLayout] = useState<"list" | "grid">("list");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [savedAvailable, setSavedAvailable] = useState(() => {
+    try { return Boolean(localStorage.getItem("archidoc-saved-search")); } catch { return false; }
+  });
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase("fr");
+    const list = documents.filter((doc) => {
+      if (department !== "all" && doc.department !== department) return false;
+      if (type !== "all" && doc.type !== type) return false;
+      if (confidentiality !== "all" && doc.confidentiality !== confidentiality) return false;
+      if (lifecycle !== "all" && doc.lifecycle !== lifecycle) return false;
+      if (q && ![doc.reference, doc.title, doc.party, doc.author, doc.type, doc.department, ...doc.tags].join(" ").toLocaleLowerCase("fr").includes(q)) return false;
+      return true;
+    });
+    return [...list].sort((a, b) => {
+      if (sort === "title") return a.title.localeCompare(b.title, "fr");
+      if (sort === "size") return b.size - a.size;
+      const delta = new Date(b.date).getTime() - new Date(a.date).getTime();
+      return sort === "recent" ? delta : -delta;
+    });
+  }, [documents, query, department, type, confidentiality, lifecycle, sort]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const activeFilterCount = [department, type, confidentiality, lifecycle].filter((v) => v !== "all").length + (query ? 1 : 0);
+  const allSelected = pageItems.length > 0 && pageItems.every((d) => selected.includes(d.id));
+
+  const resetFilters = () => {
+    setQuery("");
+    setDepartment("all");
+    setType("all");
+    setConfidentiality("all");
+    setLifecycle("all");
+    setPage(1);
+  };
+
+  const toggleSelected = (id: string) => {
+    setSelected((prev) => prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]);
+  };
+
+  const exportList = (list = filtered) => {
+    downloadBlob(`\ufeff${documentToCSV(list)}`, `archidoc-export-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv;charset=utf-8");
+    onToast("Export terminé", `${list.length} document${list.length > 1 ? "s" : ""} exporté${list.length > 1 ? "s" : ""} avec leurs métadonnées.`, "success");
+  };
+
+  const saveSearch = () => {
+    try {
+      localStorage.setItem("archidoc-saved-search", JSON.stringify({ query, department, type, confidentiality, lifecycle }));
+      setSavedAvailable(true);
+      onToast("Recherche enregistrée", "Vous pouvez la recharger avec le bouton « Recherche favorite ».", "success");
+    } catch {
+      onToast("Enregistrement impossible", "Le stockage local n’est pas disponible.", "error");
+    }
+  };
+
+  const loadSavedSearch = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("archidoc-saved-search") ?? "null") as {
+        query?: string;
+        department?: Department | "all";
+        type?: DocumentType | "all";
+        confidentiality?: Confidentiality | "all";
+        lifecycle?: Lifecycle | "all";
+      } | null;
+      if (!saved) return;
+      setQuery(saved.query ?? "");
+      setDepartment(saved.department ?? "all");
+      setType(saved.type ?? "all");
+      setConfidentiality(saved.confidentiality ?? "all");
+      setLifecycle(saved.lifecycle ?? "all");
+      setPage(1);
+      onToast("Recherche favorite appliquée", "Les filtres enregistrés ont été restaurés.", "success");
+    } catch {
+      onToast("Recherche illisible", "La recherche enregistrée est invalide.", "error");
+    }
+  };
+
+  const downloadSelectionZip = async () => {
+    const selection = documents.filter((doc) => selected.includes(doc.id));
+    if (selection.length === 0) return;
+    const zip = new JSZip();
+    const folder = zip.folder("archidoc-export");
+    selection.forEach((doc) => {
+      const content = [
+        "ARCHIDOC — COPIE D’ARCHIVE",
+        `Référence : ${doc.reference}`,
+        `Titre : ${doc.title}`,
+        `Type : ${doc.type}`,
+        `Service : ${doc.department}`,
+        `Date : ${fmtDate(doc.date)}`,
+        `Auteur : ${doc.author}`,
+        `Tiers : ${doc.party}`,
+        `Confidentialité : ${doc.confidentiality}`,
+        `Conservation : ${doc.retention}`,
+        `Version : ${doc.version}`,
+        `Empreinte SHA-256 : ${doc.hash}`,
+        "",
+        "Copie de démonstration — le binaire original est conservé dans le stockage sécurisé.",
+      ].join("\n");
+      folder?.file(`${doc.reference}.txt`, content);
+    });
+    folder?.file("index-documents.csv", `\ufeff${documentToCSV(selection)}`);
+    const blob = await zip.generateAsync({ type: "blob" });
+    downloadBlob(blob, `archidoc-documents-${new Date().toISOString().slice(0, 10)}.zip`, "application/zip");
+    onToast("Archive ZIP téléchargée", `${selection.length} documents et l’index des métadonnées ont été inclus.`, "success");
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Gestion documentaire"
+        title="Documents & archives"
+        description="Recherchez dans le contenu OCR et les métadonnées, consultez les versions et suivez chaque document tout au long de son cycle de vie."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => exportList()}><Download size={16} /> Exporter</Button>
+            <Button variant="primary" onClick={onNewDocument}><UploadCloud size={16} /> Verser un document</Button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Fonds documentaire", value: fmtNumber(12_847 + documents.length - 12), detail: "100 % indexés", icon: Archive, color: "indigo" },
+          { label: "Documents affichés", value: fmtNumber(filtered.length), detail: `${activeFilterCount} filtre${activeFilterCount > 1 ? "s" : " actif" + (activeFilterCount > 1 ? "s" : "")}`, icon: FileSearch, color: "sky" },
+          { label: "Archives intermédiaires", value: fmtNumber(3_428), detail: "Verrouillées", icon: LockKeyhole, color: "violet" },
+          { label: "Volume conservé", value: "2,4 To", detail: "Copie hors site à jour", icon: HardDrive, color: "emerald" },
+        ].map((stat) => (
+          <div key={stat.label} className="card flex items-center gap-3 p-4">
+            <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", stat.color === "indigo" && "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", stat.color === "sky" && "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300", stat.color === "violet" && "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300", stat.color === "emerald" && "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300")}>
+              <stat.icon size={19} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">{stat.value}</p>
+              <p className="truncate text-[10.5px] font-medium text-slate-500 dark:text-slate-400">{stat.label}</p>
+              <p className="mt-0.5 truncate text-[9.5px] text-slate-400">{stat.detail}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <section className="card overflow-hidden">
+        <div className="border-b border-slate-100 p-4 dark:border-slate-800 sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                value={query}
+                onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+                placeholder="Rechercher par titre, référence, tiers, mot-clé OCR…"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-10 text-[13px] outline-none transition-all placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white dark:focus:bg-slate-900"
+                aria-label="Rechercher dans les documents"
+              />
+              {query && <button type="button" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Effacer la recherche"><X size={15} /></button>}
+            </div>
+            <div className="flex gap-2">
+              <Button variant={filtersOpen || activeFilterCount > 0 ? "subtle" : "secondary"} onClick={() => setFiltersOpen((v) => !v)} className="flex-1 lg:flex-none">
+                <SlidersHorizontal size={15} /> Filtres {activeFilterCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1 text-[10px] text-white">{activeFilterCount}</span>}
+              </Button>
+              <Button variant="secondary" onClick={saveSearch} title="Enregistrer cette recherche"><Bookmark size={15} /><span className="hidden sm:inline">Enregistrer</span></Button>
+              {savedAvailable && <Button variant="ghost" onClick={loadSavedSearch} title="Charger la recherche favorite"><Bookmark size={15} className="text-indigo-500" /><span className="hidden xl:inline">Favorite</span></Button>}
+              <div className="hidden rounded-xl border border-slate-200 bg-slate-50 p-0.5 sm:flex dark:border-slate-700 dark:bg-slate-800">
+                <button type="button" onClick={() => setLayout("list")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "list" ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400")} aria-label="Vue liste"><LayoutList size={16} /></button>
+                <button type="button" onClick={() => setLayout("grid")} className={cn("flex h-9 w-9 items-center justify-center rounded-lg", layout === "grid" ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400")} aria-label="Vue grille"><Grid2X2 size={16} /></button>
+              </div>
+            </div>
+          </div>
+
+          {filtersOpen && (
+            <div className="mt-4 grid animate-fade-up grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 xl:grid-cols-5 dark:border-slate-800">
+              <Select value={department} onChange={(e) => { setDepartment(e.target.value as Department | "all"); setPage(1); }} aria-label="Filtrer par service">
+                <option value="all">Tous les services</option>
+                {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+              </Select>
+              <Select value={type} onChange={(e) => { setType(e.target.value as DocumentType | "all"); setPage(1); }} aria-label="Filtrer par type">
+                <option value="all">Tous les types</option>
+                {DOCUMENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </Select>
+              <Select value={confidentiality} onChange={(e) => { setConfidentiality(e.target.value as Confidentiality | "all"); setPage(1); }} aria-label="Filtrer par confidentialité">
+                <option value="all">Toute confidentialité</option>
+                {["Public", "Interne", "Confidentiel", "Secret"].map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
+              <Select value={lifecycle} onChange={(e) => { setLifecycle(e.target.value as Lifecycle | "all"); setPage(1); }} aria-label="Filtrer par cycle de vie">
+                <option value="all">Tout le cycle de vie</option>
+                {["Actif", "Archive intermédiaire", "Conservation définitive", "À détruire"].map((l) => <option key={l} value={l}>{l}</option>)}
+              </Select>
+              <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Trier les documents">
+                <option value="recent">Plus récents</option>
+                <option value="oldest">Plus anciens</option>
+                <option value="title">Titre A → Z</option>
+                <option value="size">Taille décroissante</option>
+              </Select>
+            </div>
+          )}
+        </div>
+
+        {selected.length > 0 && (
+          <div className="flex animate-fade-up flex-wrap items-center gap-3 border-b border-indigo-100 bg-indigo-50/70 px-5 py-3 dark:border-indigo-500/15 dark:bg-indigo-500/[0.07]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-[11px] font-bold text-white">{selected.length}</span>
+            <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">document{selected.length > 1 ? "s" : ""} sélectionné{selected.length > 1 ? "s" : ""}</span>
+            <div className="ml-auto flex gap-2">
+              <Button size="sm" variant="secondary" onClick={downloadSelectionZip}><FileArchive size={14} /> Télécharger en ZIP</Button>
+              <Button size="sm" variant="secondary" onClick={() => { onToast("Partage sécurisé", "Un lien protégé par mot de passe peut être créé depuis la fiche de chaque document.", "info"); }}><Share2 size={14} /> Partager</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected([])}><X size={14} /> Annuler</Button>
+            </div>
+          </div>
+        )}
+
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon={FileSearch}
+            title="Aucun document ne correspond"
+            description="Modifiez vos critères ou versez un nouveau document dans le fonds documentaire."
+            action={<Button variant="secondary" size="sm" onClick={resetFilters}><RotateCcw size={14} /> Réinitialiser les filtres</Button>}
+          />
+        ) : layout === "list" ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/60 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:border-slate-800 dark:bg-slate-800/30">
+                  <th className="w-12 px-5 py-3">
+                    <button type="button" role="checkbox" aria-checked={allSelected} onClick={() => setSelected(allSelected ? [] : pageItems.map((d) => d.id))} className={cn("flex h-[17px] w-[17px] items-center justify-center rounded-md border", allSelected ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800")} aria-label="Tout sélectionner">
+                      {allSelected && <Check size={11} strokeWidth={3} />}
+                    </button>
+                  </th>
+                  <th className="px-2 py-3">Document</th>
+                  <th className="px-3 py-3">Type</th>
+                  <th className="px-3 py-3">Service</th>
+                  <th className="px-3 py-3">Date</th>
+                  <th className="px-3 py-3">Confidentialité</th>
+                  <th className="px-3 py-3">Cycle de vie</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {pageItems.map((doc) => {
+                  const isSelected = selected.includes(doc.id);
+                  return (
+                    <tr key={doc.id} className={cn("group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/30", isSelected && "bg-indigo-50/40 dark:bg-indigo-500/[0.04]")}>
+                      <td className="px-5 py-3.5">
+                        <button type="button" role="checkbox" aria-checked={isSelected} onClick={() => toggleSelected(doc.id)} className={cn("flex h-[17px] w-[17px] items-center justify-center rounded-md border", isSelected ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800")} aria-label={`Sélectionner ${doc.title}`}>
+                          {isSelected && <Check size={11} strokeWidth={3} />}
+                        </button>
+                      </td>
+                      <td className="max-w-[360px] px-2 py-3.5">
+                        <button type="button" onClick={() => onOpenDocument(doc)} className="flex w-full items-center gap-3 text-left">
+                          <DocumentIcon type={doc.type} size="sm" />
+                          <span className="min-w-0">
+                            <span className="flex items-center gap-2">
+                              <span className="truncate text-xs font-semibold text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{doc.title}</span>
+                              {doc.ocr && <Sparkles size={11} className="shrink-0 text-indigo-400" aria-label="Texte OCR disponible" />}
+                            </span>
+                            <span className="mt-1 flex items-center gap-2">
+                              <span className="font-mono text-[9.5px] text-slate-400">{doc.reference}</span>
+                              <FileTypeBadge format={doc.format} />
+                              <span className="text-[9.5px] text-slate-400">v{doc.version} · {fmtBytes(doc.size)}</span>
+                            </span>
+                          </span>
+                        </button>
+                      </td>
+                      <td className="px-3 py-3.5 text-[11px] text-slate-500 dark:text-slate-400">{doc.type}</td>
+                      <td className="max-w-[150px] px-3 py-3.5"><span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">{doc.department}</span></td>
+                      <td className="whitespace-nowrap px-3 py-3.5 text-[11px] text-slate-500 dark:text-slate-400">{fmtDate(doc.date)}</td>
+                      <td className="px-3 py-3.5"><ConfidentialityBadge level={doc.confidentiality} compact /></td>
+                      <td className="px-3 py-3.5">
+                        <Badge tone={doc.lifecycle === "Actif" ? "green" : doc.lifecycle === "Archive intermédiaire" ? "blue" : doc.lifecycle === "Conservation définitive" ? "violet" : "red"} className="px-2 py-0.5 text-[9px]">{doc.lifecycle}</Badge>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="relative flex items-center justify-end gap-1">
+                          <button type="button" onClick={() => onOpenDocument(doc)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label="Consulter"><Eye size={15} /></button>
+                          <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label="Télécharger"><Download size={15} /></button>
+                          <button type="button" onClick={() => setMenuId(menuId === doc.id ? null : doc.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" aria-label="Plus d’actions"><MoreHorizontal size={16} /></button>
+                          {menuId === doc.id && (
+                            <div className="absolute right-0 top-9 z-20 w-52 animate-dropdown-in rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-[#172033]">
+                              <button type="button" onClick={() => { setMenuId(null); onShareDocument(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><Share2 size={14} /> Partager de façon sécurisée</button>
+                              <button type="button" onClick={() => { setMenuId(null); onOpenDocument(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><History size={14} /> Historique des versions</button>
+                              <button type="button" onClick={() => { setMenuId(null); onToast("Gel juridique activé", `La destruction de ${doc.reference} est bloquée.`, "warning"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><LockKeyhole size={14} /> Appliquer un gel juridique</button>
+                              <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+                              <button type="button" onClick={() => { setMenuId(null); onToast("Déplacement en corbeille", "Le document pourra être restauré pendant 30 jours.", "info"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"><Trash2 size={14} /> Mettre à la corbeille</button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {pageItems.map((doc) => (
+              <article key={doc.id} className="group rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-500/5 dark:border-slate-700/70 dark:bg-slate-800/30 dark:hover:border-indigo-500/30">
+                <div className="flex items-start justify-between">
+                  <DocumentIcon type={doc.type} size="lg" />
+                  <ConfidentialityBadge level={doc.confidentiality} compact />
+                </div>
+                <button type="button" onClick={() => onOpenDocument(doc)} className="mt-4 block w-full text-left">
+                  <h3 className="line-clamp-2 min-h-10 text-[13px] font-semibold leading-relaxed text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{doc.title}</h3>
+                  <p className="mt-1 font-mono text-[9.5px] text-slate-400">{doc.reference}</p>
+                </button>
+                <div className="mt-3 flex items-center gap-2 text-[10px] text-slate-400">
+                  <span>{doc.type}</span><span>·</span><span>{fmtBytes(doc.size)}</span>
+                  {doc.ocr && <Sparkles size={11} className="ml-auto text-indigo-400" />}
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-700/60">
+                  <span className="text-[10px] text-slate-400">{fmtDate(doc.date)}</span>
+                  <div className="flex gap-1">
+                    <button type="button" onClick={() => onOpenDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><Eye size={14} /></button>
+                    <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><Download size={14} /></button>
+                    <button type="button" onClick={() => onShareDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><Share2 size={14} /></button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+
+        {filtered.length > 0 && (
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row dark:border-slate-800">
+            <p className="text-[11px] text-slate-400">
+              Affichage de <span className="font-semibold text-slate-600 dark:text-slate-300">{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)}</span> sur <span className="font-semibold text-slate-600 dark:text-slate-300">{filtered.length}</span> documents
+            </p>
+            <div className="flex items-center gap-1.5">
+              <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800" aria-label="Page précédente"><ChevronLeft size={15} /></button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                <button key={p} type="button" onClick={() => setPage(p)} className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold", p === currentPage ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20" : "border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800")} aria-current={p === currentPage ? "page" : undefined}>{p}</button>
+              ))}
+              <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800" aria-label="Page suivante"><ChevronRight size={15} /></button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <div className="flex items-start gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 dark:border-indigo-500/15 dark:bg-indigo-500/[0.05]">
+        <Sparkles size={17} className="mt-0.5 shrink-0 text-indigo-500" />
+        <div>
+          <p className="text-xs font-semibold text-indigo-900 dark:text-indigo-200">Indexation OCR français & anglais activée</p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-indigo-700/70 dark:text-indigo-300/60">Les nouveaux documents sont analysés automatiquement. Les suggestions de classement et d’extraction doivent toujours être validées par un gestionnaire.</p>
+        </div>
+      </div>
+    </div>
+  );
+}

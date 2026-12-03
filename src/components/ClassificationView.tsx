@@ -1,0 +1,169 @@
+import { useState } from "react";
+import {
+  Archive,
+  BookOpenCheck,
+  ChevronRight,
+  Clock3,
+  Download,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Hash,
+  LockKeyhole,
+  Scale,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
+import { Badge, Button, PageHeader, downloadBlob } from "@/components/ui";
+import { CLASSIFICATION_PLAN, cn } from "@/lib/archidoc";
+
+interface ClassificationViewProps {
+  onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
+}
+
+const counts: Record<string, number> = { DIR: 428, FIN: 3_042, RH: 1_264, JUR: 1_995, ACH: 1_807, COM: 1_453, TEC: 1_816, ADM: 1_042 };
+const retention: Record<string, string> = {
+  DIR: "Conservation définitive / 10 ans",
+  FIN: "10 ans",
+  RH: "À valider avec le juriste",
+  JUR: "10 ans après la fin du contrat",
+  ACH: "10 ans",
+  COM: "5 ans après la fin du contrat",
+  TEC: "Conservation définitive",
+  ADM: "10 ans / selon la pièce",
+};
+
+export default function ClassificationView({ onToast }: ClassificationViewProps) {
+  const [selectedCode, setSelectedCode] = useState("JUR");
+  const [expanded, setExpanded] = useState<string[]>(CLASSIFICATION_PLAN.map((p) => p.code));
+  const [query, setQuery] = useState("");
+  const selected = CLASSIFICATION_PLAN.find((p) => p.code === selectedCode) ?? CLASSIFICATION_PLAN[3];
+
+  const toggle = (code: string) => setExpanded((prev) => prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]);
+
+  const exportPlan = () => {
+    const rows = ["Code;Rubrique;Sous-rubrique;Durée de conservation", ...CLASSIFICATION_PLAN.flatMap((p) => p.children.map((child) => `${p.code};${p.label};${child};${retention[p.code]}`))];
+    downloadBlob(`\ufeff${rows.join("\n")}`, "archidoc-plan-classement.csv", "text/csv;charset=utf-8");
+    onToast("Plan de classement exporté", "L’arborescence et les règles de conservation ont été exportées.", "success");
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Référentiel documentaire"
+        title="Plan de classement"
+        description="Organisez les documents par direction, service et type de dossier. Chaque versement applique une règle de conservation et une numérotation automatique."
+        actions={<><Button variant="secondary" onClick={exportPlan}><Download size={16} /> Exporter</Button><Button variant="primary" onClick={() => onToast("Nouvelle rubrique", "Le formulaire de création de rubrique est prêt.", "info")}><FolderPlus size={16} /> Nouvelle rubrique</Button></>}
+      />
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <section className="card overflow-hidden">
+          <div className="border-b border-slate-100 p-4 dark:border-slate-800">
+            <div className="relative">
+              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher une rubrique…" className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 text-xs outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" />
+            </div>
+          </div>
+          <div className="max-h-[680px] overflow-y-auto p-3">
+            <div className="mb-1 flex items-center gap-2 px-2 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <Archive size={15} className="text-indigo-500" /> Fonds d’archives
+              <Badge tone="slate" className="ml-auto px-2 py-0.5 text-[9px]">12 847</Badge>
+            </div>
+            <div className="space-y-0.5">
+              {CLASSIFICATION_PLAN.map((plan) => {
+                const matches = !query || plan.label.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr")) || plan.children.some((c) => c.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr")));
+                if (!matches) return null;
+                const isExpanded = expanded.includes(plan.code);
+                const isSelected = selectedCode === plan.code;
+                return (
+                  <div key={plan.code}>
+                    <div className={cn("flex items-center rounded-xl transition-colors", isSelected ? "bg-indigo-50 dark:bg-indigo-500/10" : "hover:bg-slate-50 dark:hover:bg-slate-800/50")}>
+                      <button type="button" onClick={() => toggle(plan.code)} className="flex h-9 w-8 items-center justify-center text-slate-400" aria-label={isExpanded ? "Réduire" : "Développer"}>
+                        <ChevronRight size={14} className={cn("transition-transform", isExpanded && "rotate-90")} />
+                      </button>
+                      <button type="button" onClick={() => setSelectedCode(plan.code)} className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-left">
+                        {isExpanded ? <FolderOpen size={16} className={isSelected ? "text-indigo-500" : "text-amber-500"} /> : <Folder size={16} className={isSelected ? "text-indigo-500" : "text-amber-500"} />}
+                        <span className={cn("truncate text-[11.5px] font-semibold", isSelected ? "text-indigo-700 dark:text-indigo-300" : "text-slate-600 dark:text-slate-300")}><span className="mr-1.5 font-mono text-[9px] text-slate-400">{plan.code}</span>{plan.label}</span>
+                        <span className="ml-auto text-[9px] tabular-nums text-slate-400">{counts[plan.code].toLocaleString("fr-FR")}</span>
+                      </button>
+                    </div>
+                    {isExpanded && (
+                      <div className="ml-[26px] border-l border-slate-200 py-1 pl-3 dark:border-slate-700">
+                        {plan.children.map((child) => (
+                          <button key={child} type="button" onClick={() => setSelectedCode(plan.code)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] text-slate-500 transition-colors hover:bg-slate-50 hover:text-indigo-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-indigo-300">
+                            <Folder size={13} className="shrink-0 text-slate-300 dark:text-slate-600" />
+                            <span className="truncate">{child}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <div className="space-y-5">
+          <section className="card p-5 sm:p-6">
+            <div className="flex flex-wrap items-start gap-4">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-500 dark:bg-amber-500/15"><FolderOpen size={24} /></span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-400"><span>Fonds d’archives</span><ChevronRight size={11} /><span className="font-mono text-indigo-500">{selected.code}</span></div>
+                <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-slate-900 dark:text-white">{selected.label}</h2>
+                <p className="mt-1 text-xs text-slate-400">{selected.children.length} sous-rubriques · {counts[selected.code].toLocaleString("fr-FR")} documents</p>
+              </div>
+              <Badge tone="green" dot>Active</Badge>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Clock3 size={16} className="text-indigo-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Conservation</p><p className="mt-1 text-xs font-semibold leading-relaxed text-slate-700 dark:text-slate-200">{retention[selected.code]}</p></div>
+              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><Hash size={16} className="text-violet-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Numérotation</p><p className="mt-1 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{selected.code}-[TYPE]-{new Date().getFullYear()}-0001</p></div>
+              <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"><LockKeyhole size={16} className="text-emerald-500" /><p className="mt-2 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Confidentialité</p><p className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-200">Interne par défaut</p></div>
+            </div>
+
+            <div className="mt-6">
+              <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">Sous-rubriques et types de dossiers</h3>
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {selected.children.map((child, index) => (
+                  <button key={child} type="button" onClick={() => onToast(child, `Rubrique ${selected.code} · ${retention[selected.code]}`, "info")} className="group flex items-center gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition-all hover:border-indigo-200 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:border-indigo-500/30">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-500 dark:bg-amber-500/15"><Folder size={16} /></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-700 dark:text-slate-200">{child}</span><span className="mt-0.5 block font-mono text-[9px] text-slate-400">{selected.code}-{String(index + 1).padStart(2, "0")}</span></span>
+                    <ChevronRight size={14} className="text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-500" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <section className="card p-5 sm:p-6">
+            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"><Clock3 size={19} /></span><div><h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Cycle de vie du document</h3><p className="text-[11px] text-slate-400">Sort final contrôlé et destruction sur procès-verbal</p></div></div>
+            <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
+              {[
+                { step: "01", title: "Document actif", text: "Utilisation courante, versions et modification selon les droits.", color: "emerald" },
+                { step: "02", title: "Archive intermédiaire", text: "Consultation rare, document verrouillé, emprunts tracés.", color: "blue" },
+                { step: "03", title: "Sort final", text: "Destruction validée ou conservation définitive.", color: "violet" },
+              ].map((stage, i) => (
+                <div key={stage.step} className="relative rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+                  <span className={cn("text-[10px] font-black tracking-widest", stage.color === "emerald" ? "text-emerald-500" : stage.color === "blue" ? "text-sky-500" : "text-violet-500")}>ÉTAPE {stage.step}</span>
+                  <p className="mt-2 text-xs font-semibold text-slate-800 dark:text-slate-100">{stage.title}</p>
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-400">{stage.text}</p>
+                  {i < 2 && <ChevronRight size={16} className="absolute -right-2.5 top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-white text-slate-300 dark:bg-[#131c2e] md:block" />}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="flex flex-col gap-4 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-5 dark:border-amber-500/20 dark:bg-amber-500/[0.06] sm:flex-row">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300"><Scale size={20} /></span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">Durées à valider juridiquement</h3><Badge tone="amber">OHADA · Guinée</Badge></div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-amber-800/80 dark:text-amber-200/70">Les livres comptables et pièces justificatives sont paramétrés à <strong>10 ans</strong>. Les contrats, dossiers du personnel, documents sociaux et fiscaux doivent être confirmés par un juriste avant application. Un gel juridique bloque toute destruction.</p>
+              <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="secondary" className="border-amber-200 bg-white/80 dark:border-amber-500/20 dark:bg-slate-800" onClick={() => onToast("Tableau des durées", "Le tableau de gestion des durées est prêt à être complété.", "info")}><BookOpenCheck size={14} /> Tableau des durées</Button><Button size="sm" variant="ghost" onClick={() => onToast("Référentiels", "NF Z42-013 / ISO 14641 · ISO 15489 · ISO 27001", "info")}><ShieldCheck size={14} /> Référentiels</Button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

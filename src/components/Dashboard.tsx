@@ -1,0 +1,449 @@
+import { useMemo, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  BadgeCheck,
+  CalendarClock,
+  CheckCircle2,
+  ChevronRight,
+  CircleDollarSign,
+  Clock3,
+  Download,
+  FileCheck2,
+  FileClock,
+  FileSignature,
+  Files,
+  Fingerprint,
+  Plus,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  UploadCloud,
+  XCircle,
+} from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import KpiCard from "@/components/KpiCard";
+import ChartTooltip from "@/components/ChartTooltip";
+import {
+  Avatar,
+  Badge,
+  Button,
+  ConfidentialityBadge,
+  DocumentIcon,
+  SectionHeading,
+} from "@/components/ui";
+import {
+  CURRENT_USER,
+  MONTHLY_ACTIVITY,
+  cn,
+  dateOffset,
+  deadlineLabel,
+  deadlineTone,
+  fmtDate,
+  fmtDateLong,
+  fmtDayMonth,
+  fmtMoney,
+  fmtNumber,
+  parseDate,
+  type AlertItem,
+  type ArchiveDocument,
+  type Contract,
+  type View,
+} from "@/lib/archidoc";
+
+interface DashboardProps {
+  documents: ArchiveDocument[];
+  contracts: Contract[];
+  alerts: AlertItem[];
+  onOpenDocument: (doc: ArchiveDocument) => void;
+  onOpenContract: (contract: Contract) => void;
+  onNavigate: (view: View) => void;
+  onSearch: () => void;
+  onNewDocument: () => void;
+  onNewContract: () => void;
+  onDownloadDocument: (doc: ArchiveDocument) => void;
+  onMarkAlert: (id: string) => void;
+}
+
+const statusData = [
+  { name: "Actifs", value: 68, color: "#10b981" },
+  { name: "À renouveler", value: 12, color: "#f59e0b" },
+  { name: "En validation", value: 4, color: "#38bdf8" },
+  { name: "En signature", value: 2, color: "#8b5cf6" },
+];
+
+const validations = [
+  { id: "wf-1", title: "Mission d’audit et de contrôle interne", ref: `JUR-CTR-${new Date().getFullYear()}-0071`, requester: "Mariama Condé", initials: "MC", color: "from-rose-500 to-pink-600", step: "Validation direction générale", amount: 145_000_000, due: "Aujourd’hui", urgent: true },
+  { id: "wf-2", title: "Avenant n°3 — bail Kaloum", ref: `JUR-AVN-${new Date().getFullYear()}-0021`, requester: "Fatoumata Bah", initials: "FB", color: "from-sky-500 to-cyan-600", step: "Visa du responsable financier", amount: 1_200_000_000, due: "Demain", urgent: false },
+  { id: "wf-3", title: "Procédure de versement en masse", ref: `JUR-PRO-${new Date().getFullYear()}-0015`, requester: "Salifou Diawara", initials: "SD", color: "from-indigo-500 to-violet-600", step: "Validation archiviste", amount: 0, due: "Dans 3 jours", urgent: false },
+];
+
+export default function Dashboard({
+  documents,
+  contracts,
+  alerts,
+  onOpenDocument,
+  onOpenContract,
+  onNavigate,
+  onSearch,
+  onNewDocument,
+  onNewContract,
+  onDownloadDocument,
+}: DashboardProps) {
+  const [range, setRange] = useState<"6m" | "12m">("12m");
+  const [bannerVisible, setBannerVisible] = useState(true);
+  const unreadAlerts = alerts.filter((a) => !a.treated);
+  const criticalAlerts = unreadAlerts.filter((a) => a.priority === "Critique");
+  const chartData = range === "6m" ? MONTHLY_ACTIVITY.slice(-6) : MONTHLY_ACTIVITY;
+
+  const upcoming = useMemo(() => {
+    return contracts
+      .filter((c) => !["Expiré", "Résilié", "Archivé", "Brouillon"].includes(c.status))
+      .map((contract) => {
+        const type = parseDate(contract.noticeDeadline) <= parseDate(contract.endDate) ? "Préavis" : "Échéance";
+        const dueDate = type === "Préavis" ? contract.noticeDeadline : contract.endDate;
+        return { contract, type, dueDate };
+      })
+      .sort((a, b) => parseDate(a.dueDate).getTime() - parseDate(b.dueDate).getTime())
+      .slice(0, 5);
+  }, [contracts]);
+
+  const recentDocuments = documents.slice(0, 5);
+  const totalCommitted = contracts.filter((c) => c.status === "Actif" || c.status === "À renouveler").reduce((sum, c) => sum + c.amount, 0);
+
+  const kpis = [
+    { label: "Documents archivés", value: 12_847 + documents.length - 12, format: fmtNumber, trend: 0.124, spark: [42, 48, 45, 58, 62, 59, 71, 78, 74, 88, 94, 104], icon: Files, accent: "indigo" as const },
+    { label: "Contrats actifs", value: 86, format: fmtNumber, trend: 0.042, spark: [68, 70, 72, 71, 75, 78, 79, 82, 81, 84, 85, 86], icon: FileSignature, accent: "emerald" as const },
+    { label: "Engagements contractuels", value: totalCommitted, format: (n: number) => fmtMoney(n, "GNF", true), trend: 0.081, spark: [31, 34, 33, 38, 42, 41, 46, 48, 51, 53, 57, 61], icon: CircleDollarSign, accent: "amber" as const },
+    { label: "Échéances sous 30 jours", value: 7, format: fmtNumber, trend: -0.125, spark: [11, 10, 12, 9, 8, 10, 9, 8, 7, 9, 8, 7], icon: CalendarClock, accent: "sky" as const },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-slate-400">
+            <span className="capitalize">{fmtDateLong(new Date())}</span>
+            <span className="h-1 w-1 rounded-full bg-slate-300" />
+            <span className="text-emerald-600 dark:text-emerald-400">Tous les systèmes opérationnels</span>
+          </div>
+          <h1 className="font-display text-[1.65rem] font-bold tracking-tight text-slate-900 dark:text-white sm:text-[1.85rem]">
+            Bonjour, {CURRENT_USER.firstName} <span className="inline-block origin-bottom-right animate-wave">👋</span>
+          </h1>
+          <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">Voici ce qui demande votre attention aujourd’hui.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={onNewDocument}><UploadCloud size={16} /> Verser</Button>
+          <Button variant="primary" onClick={onNewContract}><Plus size={16} /> Nouveau contrat</Button>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onSearch}
+        className="group flex w-full items-center gap-3 rounded-2xl border border-indigo-100 bg-gradient-to-r from-white via-white to-indigo-50/70 p-3.5 text-left shadow-sm transition-all hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-500/5 dark:border-indigo-500/15 dark:from-[#131c2e] dark:via-[#131c2e] dark:to-indigo-500/[0.07] sm:p-4"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/25">
+          <Search size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-slate-700 dark:text-slate-200">Recherche plein texte dans toutes les archives</span>
+          <span className="mt-0.5 block truncate text-xs text-slate-400">Référence, titre, contenu OCR, tiers, métadonnées…</span>
+        </span>
+        <span className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-medium text-slate-400 shadow-sm sm:flex dark:border-slate-700 dark:bg-slate-800">
+          <Sparkles size={13} className="text-indigo-500" /> Recherche intelligente
+        </span>
+        <kbd className="hidden rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-400 sm:block dark:border-slate-700 dark:bg-slate-800">⌘ K</kbd>
+      </button>
+
+      {bannerVisible && criticalAlerts.length > 0 && (
+        <div className="relative flex animate-fade-up flex-col gap-3 overflow-hidden rounded-2xl border border-rose-200/80 bg-gradient-to-r from-rose-50 via-orange-50/70 to-amber-50/60 p-4 dark:border-rose-500/20 dark:from-rose-500/[0.09] dark:via-orange-500/[0.05] dark:to-amber-500/[0.04] sm:flex-row sm:items-center">
+          <span className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-rose-500 to-orange-400" />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
+            <AlertTriangle size={20} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold text-rose-900 dark:text-rose-200">{criticalAlerts.length} préavis critiques nécessitent une décision</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-rose-700/80 dark:text-rose-300/70">
+              Maintenance informatique, bail Kaloum et assurance multirisque — les dates limites sont dépassées.
+            </p>
+          </div>
+          <Button variant="danger" size="sm" onClick={() => onNavigate("alerts")}>Traiter maintenant <ArrowRight size={14} /></Button>
+          <button type="button" onClick={() => setBannerVisible(false)} className="absolute right-2 top-2 rounded-lg p-1.5 text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/10" aria-label="Masquer l’alerte"><XCircle size={16} /></button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {kpis.map((kpi, i) => (
+          <KpiCard key={kpi.label} {...kpi} delay={i * 60} />
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <section className="card p-5 sm:p-6 xl:col-span-2" aria-label="Activité documentaire">
+          <SectionHeading
+            icon={Activity}
+            title="Activité documentaire"
+            description="Documents versés et archives validées"
+            action={
+              <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/70">
+                {(["6m", "12m"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setRange(value)}
+                    className={cn("rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors", range === value ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-300")}
+                  >
+                    {value === "6m" ? "6 mois" : "12 mois"}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+          <div className="mt-4 flex items-center gap-4 text-[11px] text-slate-400">
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-indigo-500" /> Documents versés</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Archives validées</span>
+            <span className="ml-auto hidden font-semibold text-emerald-600 sm:block dark:text-emerald-400">+18,2 % ce trimestre</span>
+          </div>
+          <div className="mt-2 h-[255px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData} margin={{ top: 12, right: 5, left: -18, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="area-added" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#6366f1" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#6366f1" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="area-archived" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.18} />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="rgba(148,163,184,.2)" />
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 11 }} dy={8} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                <Tooltip content={<ChartTooltip />} cursor={{ stroke: "#818cf8", strokeWidth: 1, strokeDasharray: "4 4" }} />
+                <Area type="monotone" dataKey="ajoutes" name="Documents versés" stroke="#6366f1" strokeWidth={2.5} fill="url(#area-added)" activeDot={{ r: 5, strokeWidth: 2 }} animationDuration={800} />
+                <Area type="monotone" dataKey="archives" name="Archives validées" stroke="#10b981" strokeWidth={2} fill="url(#area-archived)" activeDot={{ r: 4, strokeWidth: 2 }} animationDuration={1000} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="card flex flex-col p-5 sm:p-6" aria-label="Contrats par statut">
+          <SectionHeading icon={FileSignature} title="Portefeuille contrats" description="86 contrats actifs et en cours" />
+          <div className="relative mt-2 h-[190px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={statusData} dataKey="value" nameKey="name" innerRadius={57} outerRadius={78} paddingAngle={3} cornerRadius={5} strokeWidth={0} animationDuration={800}>
+                  {statusData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
+                </Pie>
+                <Tooltip content={<ChartTooltip />} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white">86</span>
+              <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">contrats</span>
+            </div>
+          </div>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {statusData.map((item) => (
+              <div key={item.name} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                <span className="min-w-0 flex-1 truncate text-[11px] text-slate-500 dark:text-slate-400">{item.name}</span>
+                <span className="text-xs font-bold tabular-nums text-slate-800 dark:text-slate-100">{item.value}</span>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={() => onNavigate("contracts")} className="mt-4 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-3.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:border-slate-700/50 dark:text-indigo-400">
+            Voir tous les contrats <ArrowRight size={14} />
+          </button>
+        </section>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <section className="card overflow-hidden xl:col-span-2" aria-label="Prochaines échéances">
+          <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
+            <SectionHeading icon={CalendarClock} title="Prochaines échéances" description="Préavis et fins de contrat à anticiper" />
+            <button type="button" onClick={() => onNavigate("calendar")} className="hidden items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 sm:flex dark:text-indigo-400">
+              Calendrier <ChevronRight size={14} />
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {upcoming.map(({ contract, type, dueDate }) => {
+              const tone = deadlineTone(dueDate);
+              return (
+                <button
+                  key={`${contract.id}-${type}`}
+                  type="button"
+                  onClick={() => onOpenContract(contract)}
+                  className="group flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40 sm:gap-4 sm:px-6"
+                >
+                  <span className={cn("flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl border", tone === "danger" ? "border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300" : tone === "warning" ? "border-amber-200 bg-amber-50 text-amber-600 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300" : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300")}>
+                    <span className="text-[15px] font-bold leading-none tabular-nums">{parseDate(dueDate).getDate()}</span>
+                    <span className="mt-0.5 text-[8px] font-bold uppercase tracking-wide">{new Intl.DateTimeFormat("fr-FR", { month: "short" }).format(parseDate(dueDate)).replace(".", "")}</span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-[13px] font-semibold text-slate-800 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-300">{contract.title}</span>
+                      <Badge tone={type === "Préavis" ? "violet" : "blue"} className="hidden px-1.5 py-0.5 text-[9px] sm:inline-flex">{type}</Badge>
+                    </span>
+                    <span className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-slate-400">
+                      <span className="truncate">{contract.party}</span>
+                      <span>·</span>
+                      <span className="shrink-0 font-mono text-[10px]">{contract.reference}</span>
+                    </span>
+                  </span>
+                  <span className="hidden shrink-0 text-right md:block">
+                    <span className="block text-xs font-semibold text-slate-700 dark:text-slate-200">{fmtMoney(contract.amount, contract.currency, true)}</span>
+                    <span className={cn("mt-0.5 block text-[10px] font-semibold", tone === "danger" ? "text-rose-500" : tone === "warning" ? "text-amber-500" : "text-slate-400")}>{deadlineLabel(dueDate)}</span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-500" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="card flex flex-col overflow-hidden" aria-label="Validations en attente">
+          <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
+            <SectionHeading icon={FileClock} title="À valider" description="3 circuits attendent votre action" />
+            <Badge tone="amber" dot>3</Badge>
+          </div>
+          <div className="flex-1 divide-y divide-slate-100 dark:divide-slate-800">
+            {validations.map((item) => (
+              <div key={item.id} className="px-5 py-3.5 sm:px-6">
+                <div className="flex items-start gap-3">
+                  <Avatar initials={item.initials} color={item.color} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{item.title}</p>
+                    <p className="mt-0.5 truncate text-[10.5px] text-slate-400">{item.requester} · {item.step}</p>
+                  </div>
+                  {item.urgent && <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" title="Urgent" />}
+                </div>
+                <div className="mt-2.5 flex items-center justify-between pl-10">
+                  <span className="text-[10px] text-slate-400"><Clock3 size={11} className="mr-1 inline" />{item.due}</span>
+                  <button type="button" onClick={() => onNavigate("workflows")} className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400">Examiner</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={() => onNavigate("workflows")} className="border-t border-slate-100 py-3 text-center text-xs font-semibold text-indigo-600 hover:bg-slate-50 dark:border-slate-700/50 dark:text-indigo-400 dark:hover:bg-slate-800/50">
+            Ouvrir le centre de validation
+          </button>
+        </section>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <section className="card overflow-hidden xl:col-span-2" aria-label="Documents récents">
+          <div className="flex items-center justify-between p-5 pb-3 sm:px-6">
+            <SectionHeading icon={Files} title="Documents récents" description="Derniers versements et indexations OCR" />
+            <button type="button" onClick={() => onNavigate("documents")} className="flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400">
+              Tout voir <ChevronRight size={14} />
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[650px] border-collapse text-left">
+              <thead>
+                <tr className="border-y border-slate-100 bg-slate-50/60 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:border-slate-800 dark:bg-slate-800/30">
+                  <th className="px-6 py-2.5 font-semibold">Document</th>
+                  <th className="px-3 py-2.5 font-semibold">Service</th>
+                  <th className="px-3 py-2.5 font-semibold">Date</th>
+                  <th className="px-3 py-2.5 font-semibold">Confidentialité</th>
+                  <th className="px-6 py-2.5 text-right font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {recentDocuments.map((doc) => (
+                  <tr key={doc.id} className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                    <td className="px-6 py-3">
+                      <button type="button" onClick={() => onOpenDocument(doc)} className="flex max-w-[330px] items-center gap-3 text-left">
+                        <DocumentIcon type={doc.type} size="sm" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-semibold text-slate-700 group-hover:text-indigo-600 dark:text-slate-200 dark:group-hover:text-indigo-300">{doc.title}</span>
+                          <span className="mt-0.5 block font-mono text-[9.5px] text-slate-400">{doc.reference}</span>
+                        </span>
+                      </button>
+                    </td>
+                    <td className="px-3 py-3 text-[11px] text-slate-500 dark:text-slate-400">{doc.department}</td>
+                    <td className="px-3 py-3 text-[11px] text-slate-500 dark:text-slate-400">{fmtDayMonth(doc.date)}</td>
+                    <td className="px-3 py-3"><ConfidentialityBadge level={doc.confidentiality} compact /></td>
+                    <td className="px-6 py-3 text-right">
+                      <button type="button" onClick={() => onDownloadDocument(doc)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300" aria-label={`Télécharger ${doc.title}`}>
+                        <Download size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div className="space-y-5">
+          <section className="card relative overflow-hidden p-5 sm:p-6" aria-label="Conformité">
+            <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-emerald-500/[0.06] blur-2xl" />
+            <div className="flex items-start gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+                <ShieldCheck size={22} />
+              </span>
+              <div>
+                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Conformité & intégrité</h3>
+                <p className="mt-0.5 text-[11px] text-slate-400">Dernier contrôle il y a 2 heures</p>
+              </div>
+              <Badge tone="green" className="ml-auto">Conforme</Badge>
+            </div>
+            <div className="mt-5 space-y-3">
+              {[
+                { icon: Fingerprint, label: "Documents horodatés", value: "100 %", ok: true },
+                { icon: FileCheck2, label: "Empreintes vérifiées", value: "12 847", ok: true },
+                { icon: BadgeCheck, label: "Journal d’audit", value: "Intègre", ok: true },
+                { icon: ShieldCheck, label: "Dernière restauration test", value: fmtDate(dateOffset(-38)), ok: true },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center gap-2.5">
+                  <item.icon size={14} className="shrink-0 text-emerald-500" />
+                  <span className="flex-1 text-[11.5px] text-slate-500 dark:text-slate-400">{item.label}</span>
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">{item.value}</span>
+                  <CheckCircle2 size={13} className="text-emerald-500" />
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={() => onNavigate("audit")} className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-50 py-2.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300">
+              Consulter le journal d’audit <ArrowUpRight size={13} />
+            </button>
+          </section>
+
+          <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-5 text-white shadow-xl shadow-indigo-600/20">
+            <div className="absolute -right-8 -top-10 h-36 w-36 rounded-full border-[22px] border-white/10" />
+            <div className="absolute -bottom-10 -left-8 h-28 w-28 rounded-full bg-white/[0.06]" />
+            <div className="relative">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-semibold backdrop-blur-sm"><Sparkles size={12} /> Assistant d’archivage</span>
+              <h3 className="mt-3 font-display text-[15px] font-semibold">3 suggestions de classement</h3>
+              <p className="mt-1 text-[11px] leading-relaxed text-indigo-100">L’IA a analysé les derniers documents. Une validation humaine est requise avant classement.</p>
+              <button type="button" onClick={() => onNavigate("documents")} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-[11px] font-bold text-indigo-700 shadow-lg transition-transform hover:scale-[1.02]">
+                Examiner les suggestions <ArrowRight size={13} />
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <footer className="flex flex-col items-center justify-between gap-2 pb-2 pt-3 text-[10.5px] text-slate-400 sm:flex-row">
+        <span>ArchiDoc v2.4 · Archivage électronique à valeur probante</span>
+        <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Sauvegarde quotidienne réussie à 02:00 · Prochain test de restauration : 15 juin</span>
+      </footer>
+    </div>
+  );
+}
