@@ -19,7 +19,7 @@ Deux modes de fonctionnement sont disponibles :
 - **Démonstration locale** (par défaut) : données et actions persistées dans le navigateur (`localStorage`), exports CSV/ZIP/ICS fonctionnels.
 - **Backend Supabase** : authentification, PostgreSQL avec RLS, stockage privé des fichiers et journal d’audit partagé. Le frontend reste identique ; les variables `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` activent ce mode. Voir `supabase/README.md` pour l’installation.
 
-En mode Supabase, le versement calcule une empreinte SHA-256 réelle, téléverse le fichier dans le bucket privé `archives`, puis enregistre ses métadonnées et sa première version. Les téléchargements utilisent des URL signées temporaires. Le premier compte créé devient administrateur.
+En mode Supabase, le versement calcule une empreinte SHA-256 réelle, téléverse le fichier dans le bucket privé `archives`, puis enregistre ses métadonnées et sa première version. Les téléchargements utilisent des URL signées temporaires. Le premier compte créé devient administrateur. Les inscriptions publiques sont fermées en production ; les accès sont créés par un administrateur.
 
 L’OCR réel, la conversion PDF/A, la signature électronique, le SSO d’entreprise, les notifications externes et l’horodatage qualifié restent des intégrations à connecter ; ils ne doivent pas être présentés comme des services de production opérationnels.
 

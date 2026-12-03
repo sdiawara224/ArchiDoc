@@ -5,6 +5,9 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const isSupabaseConfigured = Boolean(url && anonKey);
 
+// Les inscriptions publiques sont désactivées par défaut : les accès sont créés par un administrateur.
+export const isPublicSignupEnabled = (import.meta.env.VITE_ALLOW_SIGNUP as string | undefined) === "true";
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(url!, anonKey!, {
       auth: {

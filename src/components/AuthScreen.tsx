@@ -15,6 +15,7 @@ import {
 import { Button, Field, Input } from "@/components/ui";
 import { signIn, signUp } from "@/lib/backend";
 import { cn } from "@/lib/archidoc";
+import { isPublicSignupEnabled } from "@/lib/supabase";
 
 interface AuthScreenProps {
   onAuthenticated: () => void;
@@ -167,12 +168,18 @@ export default function AuthScreen({ onAuthenticated, onDemo }: AuthScreenProps)
             </Button>
           </form>
 
-          <div className="mt-5 text-center text-[12px] text-slate-500">
-            {mode === "signin" ? "Première connexion ?" : "Vous avez déjà un accès ?"}{" "}
-            <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); setNotice(""); }} className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
-              {mode === "signin" ? "Créer un compte" : "Se connecter"}
-            </button>
-          </div>
+          {isPublicSignupEnabled ? (
+            <div className="mt-5 text-center text-[12px] text-slate-500">
+              {mode === "signin" ? "Première connexion ?" : "Vous avez déjà un accès ?"}{" "}
+              <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); setNotice(""); }} className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+                {mode === "signin" ? "Créer un compte" : "Se connecter"}
+              </button>
+            </div>
+          ) : (
+            <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-[11.5px] leading-relaxed text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
+              Les accès sont créés par un administrateur. Contactez votre référent ArchiDoc.
+            </p>
+          )}
 
           <div className="my-6 flex items-center gap-3">
             <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
