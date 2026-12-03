@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 /** Anime un nombre vers `target` avec easing cubique. */
 export function useCountUp(target: number, duration = 850): number {
-  const [value, setValue] = useState(0);
-  const fromRef = useRef(0);
+  const [value, setValue] = useState(target);
+  const fromRef = useRef(target);
 
   useEffect(() => {
     const from = fromRef.current;
