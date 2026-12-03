@@ -310,4 +310,24 @@ describe("ArchiDoc — régressions de l’audit", () => {
     expect(within(dialog).getByText("Salifou Diawara")).toBeInTheDocument();
     expect(within(dialog).getByText("Administrateur système")).toBeInTheDocument();
   });
+
+  it("active et persiste le masque automatique du menu latéral", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const aside = screen.getByRole("complementary", { name: "Navigation principale" });
+    expect(aside.className).toContain("lg:translate-x-0");
+
+    const toggle = screen.getByRole("switch", { name: /masque auto/i });
+    await user.click(toggle);
+
+    expect(localStorage.getItem("archidoc-sidebar-autohide")).toBe("true");
+    expect(aside.className).not.toContain("lg:translate-x-0");
+
+    const handle = screen.getByRole("button", { name: /afficher le menu latéral/i });
+    await user.click(handle);
+    expect(aside.className).toContain("lg:translate-x-0");
+
+    await user.click(screen.getByRole("switch", { name: /masque auto/i }));
+    expect(localStorage.getItem("archidoc-sidebar-autohide")).toBe("false");
+  });
 });

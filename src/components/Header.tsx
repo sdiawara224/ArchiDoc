@@ -53,6 +53,7 @@ interface HeaderProps {
   onOpenProfile?: () => void;
   onSignOut?: () => void;
   backendActive?: boolean;
+  sidebarAutoHide?: boolean;
 }
 
 export default function Header({
@@ -73,6 +74,7 @@ export default function Header({
   onOpenProfile,
   onSignOut,
   backendActive = false,
+  sidebarAutoHide = false,
 }: HeaderProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
@@ -117,7 +119,10 @@ export default function Header({
         <button
           type="button"
           onClick={onOpenMenu}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+          className={cn(
+            "flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
+            !sidebarAutoHide && "lg:hidden"
+          )}
           aria-label="Ouvrir le menu"
         >
           <Menu size={19} />

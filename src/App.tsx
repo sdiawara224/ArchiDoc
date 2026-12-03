@@ -40,6 +40,7 @@ import {
   INITIAL_CONTRACTS,
   INITIAL_DOCUMENTS,
   ROLE_LABELS,
+  cn,
   fmtBytes,
   fmtDate,
   nextContractMilestone,
@@ -145,6 +146,9 @@ export default function App() {
   const [shareDocument, setShareDocument] = useState<ArchiveDocument | null>(null);
   const [settingsResetKey, setSettingsResetKey] = useState(0);
   const [branding, setBranding] = useState(readBranding);
+  const [sidebarAutoHide, setSidebarAutoHide] = useState<boolean>(() => {
+    try { return localStorage.getItem("archidoc-sidebar-autohide") === "true"; } catch { return false; }
+  });
 
   const backendActive = isSupabaseConfigured && !demoMode && Boolean(session);
   const localMode = !isSupabaseConfigured || demoMode;
@@ -170,6 +174,10 @@ export default function App() {
     document.documentElement.classList.toggle("dark", dark);
     try { localStorage.setItem("archidoc-theme", dark ? "dark" : "light"); } catch { /* stockage indisponible */ }
   }, [dark]);
+
+  useEffect(() => {
+    try { localStorage.setItem("archidoc-sidebar-autohide", String(sidebarAutoHide)); } catch { /* stockage indisponible */ }
+  }, [sidebarAutoHide]);
 
   useEffect(() => {
     const refreshBranding = () => setBranding(readBranding());
@@ -784,9 +792,11 @@ export default function App() {
         city={branding.city}
         logo={branding.logo}
         backendActive={backendActive}
+        autoHide={sidebarAutoHide}
+        onToggleAutoHide={() => setSidebarAutoHide((value) => !value)}
       />
 
-      <div className="lg:pl-[270px]">
+      <div className={cn("transition-[padding] duration-300", !sidebarAutoHide && "lg:pl-[270px]")}>
         <Header
           view={view}
           dark={dark}
@@ -805,6 +815,7 @@ export default function App() {
           onOpenProfile={() => setProfileOpen(true)}
           onSignOut={isSupabaseConfigured ? handleSignOut : undefined}
           backendActive={backendActive}
+          sidebarAutoHide={sidebarAutoHide}
         />
 
         <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
