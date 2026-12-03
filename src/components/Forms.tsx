@@ -41,6 +41,7 @@ import {
   type DocumentType,
   type Renewal,
 } from "@/lib/archidoc";
+import { sha256File, uid } from "@/lib/crypto";
 
 const TYPE_PREFIX: Record<DocumentType, string> = {
   Contrat: "CTR",
@@ -73,13 +74,14 @@ function randomHash(): string {
 interface NewDocumentModalProps {
   open: boolean;
   onClose: () => void;
-  onCreate: (doc: ArchiveDocument) => void;
+  onCreate: (doc: ArchiveDocument, file?: File) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
 export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocumentModalProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [title, setTitle] = useState("");
   const [type, setType] = useState<DocumentType>("Contrat");
@@ -118,7 +120,7 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
     if (ext === "eml") setType("Courrier");
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!file) {
       onToast("Fichier requis", "Sélectionnez ou déposez un document à archiver.", "error");
       return;
@@ -127,32 +129,45 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
       onToast("Titre requis", "Renseignez le titre du document.", "error");
       return;
     }
-    const doc: ArchiveDocument = {
-      id: `doc-${Date.now()}`,
-      reference,
-      title: title.trim(),
-      type,
-      department,
-      date: dateOffset(0),
-      author: author.trim() || CURRENT_USER.name,
-      party: party.trim() || "Non renseigné",
-      confidentiality,
-      retention,
-      lifecycle: "Actif",
-      size: file.size,
-      format,
-      version: 1,
-      hash: randomHash(),
-      tags: [type.toLocaleLowerCase("fr"), ...(ocr ? ["OCR"] : []), ...(notes ? [notes] : [])],
-      ocr,
-    };
-    onCreate(doc);
-    setFile(null);
-    setTitle("");
-    setParty("");
-    setNotes("");
-    onClose();
-    onToast("Document versé et indexé", `${doc.reference} · Empreinte SHA-256 calculée${ocr ? " · OCR en cours" : ""}.`, "success");
+    setBusy(true);
+    try {
+      let hash = randomHash();
+      try {
+        hash = await sha256File(file);
+      } catch {
+        // Contexte non sécurisé : l’empreinte de démonstration reste utilisable.
+      }
+      const doc: ArchiveDocument = {
+        id: uid(),
+        reference,
+        title: title.trim(),
+        type,
+        department,
+        date: dateOffset(0),
+        author: author.trim() || CURRENT_USER.name,
+        party: party.trim() || "Non renseigné",
+        confidentiality,
+        retention,
+        lifecycle: "Actif",
+        size: file.size,
+        format,
+        version: 1,
+        hash,
+        tags: [type.toLocaleLowerCase("fr"), ...(ocr ? ["OCR"] : []), ...(notes ? [notes] : [])],
+        ocr,
+      };
+      await onCreate(doc, file);
+      setFile(null);
+      setTitle("");
+      setParty("");
+      setNotes("");
+      onClose();
+      onToast("Document versé et indexé", `${doc.reference} · Empreinte SHA-256 enregistrée${ocr ? " · OCR en cours" : ""}.`, "success");
+    } catch (error) {
+      onToast("Versement impossible", error instanceof Error ? error.message : "Le document n’a pas pu être enregistré.", "error");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -162,7 +177,7 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
       title="Verser un document"
       description="Importez un fichier, contrôlez son indexation et appliquez une règle de conservation."
       size="xl"
-      footer={<><Button variant="secondary" onClick={onClose}>Annuler</Button><Button variant="primary" onClick={submit}><UploadCloud size={15} /> Verser et indexer</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Annuler</Button><Button variant="primary" onClick={submit} disabled={busy}><UploadCloud size={15} /> {busy ? "Calcul de l’empreinte…" : "Verser et indexer"}</Button></>}
     >
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="space-y-5 p-5 sm:p-6">
@@ -216,11 +231,12 @@ export function NewDocumentModal({ open, onClose, onCreate, onToast }: NewDocume
 interface NewContractModalProps {
   open: boolean;
   onClose: () => void;
-  onCreate: (contract: Contract) => void;
+  onCreate: (contract: Contract) => void | Promise<void>;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
 export function NewContractModal({ open, onClose, onCreate, onToast }: NewContractModalProps) {
+  const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ContractCategory>("Fournisseur");
   const [party, setParty] = useState("");
@@ -245,13 +261,13 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
     [open]
   );
 
-  const submit = () => {
+  const submit = async () => {
     if (!title.trim() || !party.trim()) {
       onToast("Champs requis", "Renseignez l’objet du contrat et le tiers.", "error");
       return;
     }
     const contract: Contract = {
-      id: `ctr-${Date.now()}`,
+      id: uid(),
       reference,
       title: title.trim(),
       category,
@@ -272,13 +288,20 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
       confidentiality,
       obligations: [],
       avenants: 0,
-      history: [{ id: `h-${Date.now()}`, date: dateOffset(0), label: "Fiche contrat créée — brouillon", author: CURRENT_USER.name }],
+      history: [{ id: uid(), date: dateOffset(0), label: "Fiche contrat créée — brouillon", author: CURRENT_USER.name }],
     };
-    onCreate(contract);
-    setTitle("");
-    setParty("");
-    onClose();
-    onToast("Contrat créé", `${contract.reference} · Échéances calculées et alertes programmées.`, "success");
+    setBusy(true);
+    try {
+      await onCreate(contract);
+      setTitle("");
+      setParty("");
+      onClose();
+      onToast("Contrat créé", `${contract.reference} · Échéances calculées et alertes programmées.`, "success");
+    } catch (error) {
+      onToast("Création impossible", error instanceof Error ? error.message : "Le contrat n’a pas pu être enregistré.", "error");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -288,7 +311,7 @@ export function NewContractModal({ open, onClose, onCreate, onToast }: NewContra
       title="Nouveau contrat"
       description="Créez la fiche contractuelle. Les dates de fin, de préavis et les alertes sont calculées automatiquement."
       size="xl"
-      footer={<><Button variant="secondary" onClick={onClose}>Annuler</Button><Button variant="primary" onClick={submit}><FileSignature size={15} /> Créer le brouillon</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Annuler</Button><Button variant="primary" onClick={submit} disabled={busy}><FileSignature size={15} /> {busy ? "Enregistrement…" : "Créer le brouillon"}</Button></>}
     >
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-5 p-5 sm:p-6">

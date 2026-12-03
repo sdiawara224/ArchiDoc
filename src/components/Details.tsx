@@ -57,6 +57,8 @@ import {
   type ArchiveDocument,
   type Contract,
 } from "@/lib/archidoc";
+import { uid } from "@/lib/crypto";
+import { signedDownloadUrl } from "@/lib/backend";
 
 interface DocumentDetailsProps {
   document: ArchiveDocument | null;
@@ -72,6 +74,7 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
   const [tab, setTab] = useState<"preview" | "metadata" | "versions" | "lifecycle">("preview");
   const [zoom, setZoom] = useState(85);
   const [verified, setVerified] = useState(false);
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (document) {
@@ -80,6 +83,17 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
       setVerified(false);
     }
   }, [document?.id]);
+
+  useEffect(() => {
+    let active = true;
+    setFileUrl(null);
+    if (document?.storagePath) {
+      signedDownloadUrl(document.storagePath)
+        .then((url) => { if (active) setFileUrl(url); })
+        .catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [document?.id, document?.storagePath]);
 
   if (!document) return null;
 
@@ -126,6 +140,11 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
             </div>
           </div>
           <div className="flex-1 overflow-auto p-4 sm:p-7">
+            {fileUrl && (document.format === "PDF" || document.format === "PDF/A") ? (
+              <iframe src={`${fileUrl}#toolbar=1&navpanes=0`} title={document.title} className="h-[75vh] min-h-[560px] w-full rounded-xl border border-slate-200 bg-white shadow-xl" />
+            ) : fileUrl && document.format === "PNG" ? (
+              <div className="flex min-h-[680px] items-start justify-center"><img src={fileUrl} alt={document.title} className="max-h-[75vh] max-w-full rounded-xl bg-white object-contain shadow-xl" /></div>
+            ) : (
             <div className="relative mx-auto min-h-[680px] origin-top bg-white p-8 shadow-xl shadow-slate-900/10 transition-all duration-200 sm:p-11" style={{ width: `${zoom}%`, minWidth: 320, maxWidth: 760 }}>
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
                 <span className="-rotate-[35deg] whitespace-nowrap text-4xl font-black uppercase tracking-wider text-slate-900/[0.035] dark:text-slate-900/[0.04]">Copie de consultation · {CURRENT_USER.name}</span>
@@ -157,6 +176,7 @@ export function DocumentDetails({ document, contract, onClose, onDownload, onSha
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
       )}
@@ -281,7 +301,7 @@ export function ContractDetails({ contract, documents, alerts, onClose, onOpenDo
       endDate: avenantEnd,
       noticeDeadline: subtractDays(avenantEnd, contract.noticeDays),
       avenants: contract.avenants + 1,
-      history: [{ id: `h-${Date.now()}`, date: new Date().toISOString().slice(0, 10), label: `Avenant n°${contract.avenants + 1} — ${avenantNote || "mise à jour des dates"}`, author: CURRENT_USER.name }, ...contract.history],
+      history: [{ id: uid(), date: new Date().toISOString().slice(0, 10), label: `Avenant n°${contract.avenants + 1} — ${avenantNote || "mise à jour des dates"}`, author: CURRENT_USER.name }, ...contract.history],
     };
     onUpdateContract(updated);
     setAvenantOpen(false);

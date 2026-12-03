@@ -14,7 +14,14 @@ Plateforme web de démonstration pour l’**archivage électronique** et la **ge
 - Paramètres : sécurité/2FA/SSO, OCR, conservation, notifications, intégrations, API, sauvegarde et PRA.
 - Mode clair/sombre, interface responsive, recherche globale `Ctrl/Cmd + K`, notifications et fil d’Ariane contextuel.
 
-Les données de démonstration et les actions sont persistées dans le navigateur (`localStorage`). Les exports, journaux, calculs d’échéances, avenants et changements de statut sont fonctionnels côté client. L’OCR, le stockage S3, la signature, le SSO, les notifications externes et l’horodatage de confiance sont représentés par une simulation d’interface : ils nécessitent les services backend correspondants pour une mise en production.
+Deux modes de fonctionnement sont disponibles :
+
+- **Démonstration locale** (par défaut) : données et actions persistées dans le navigateur (`localStorage`), exports CSV/ZIP/ICS fonctionnels.
+- **Backend Supabase** : authentification, PostgreSQL avec RLS, stockage privé des fichiers et journal d’audit partagé. Le frontend reste identique ; les variables `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` activent ce mode. Voir `supabase/README.md` pour l’installation.
+
+En mode Supabase, le versement calcule une empreinte SHA-256 réelle, téléverse le fichier dans le bucket privé `archives`, puis enregistre ses métadonnées et sa première version. Les téléchargements utilisent des URL signées temporaires. Le premier compte créé devient administrateur.
+
+L’OCR réel, la conversion PDF/A, la signature électronique, le SSO d’entreprise, les notifications externes et l’horodatage qualifié restent des intégrations à connecter ; ils ne doivent pas être présentés comme des services de production opérationnels.
 
 ## Démarrage
 

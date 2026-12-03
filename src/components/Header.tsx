@@ -50,6 +50,9 @@ interface HeaderProps {
   onOpenContract: (contract: Contract) => void;
   onNavigate: (view: View) => void;
   onToast: (title: string, description?: string) => void;
+  user?: { name: string; email: string; role: string; initials: string };
+  onSignOut?: () => void;
+  backendActive?: boolean;
 }
 
 export default function Header({
@@ -67,6 +70,9 @@ export default function Header({
   onOpenContract,
   onNavigate,
   onToast,
+  user,
+  onSignOut,
+  backendActive = false,
 }: HeaderProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
@@ -74,6 +80,7 @@ export default function Header({
   const rootRef = useRef<HTMLDivElement>(null);
   const page = PAGE_TITLES[view];
   const unread = alerts.filter((a) => !a.treated);
+  const displayUser = user ?? CURRENT_USER;
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -147,7 +154,7 @@ export default function Header({
 
           <span className="mr-1 hidden items-center gap-1.5 rounded-full border border-emerald-200/70 bg-emerald-50/70 px-2.5 py-1.5 text-[10.5px] font-semibold text-emerald-700 xl:inline-flex dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
             <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Synchronisé
+            {backendActive ? "Synchronisé" : "Mode local"}
           </span>
 
           <button
@@ -294,17 +301,17 @@ export default function Header({
               aria-expanded={userOpen}
               aria-label="Menu utilisateur"
             >
-              <Avatar initials={CURRENT_USER.initials} size="md" />
+              <Avatar initials={displayUser.initials} size="md" />
               <ChevronDown size={13} className="hidden text-slate-400 lg:block" />
             </button>
             {userOpen && (
               <div className="absolute right-0 top-[calc(100%+10px)] w-64 animate-dropdown-in overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/15 dark:border-slate-700 dark:bg-[#131d2e]">
                 <div className="flex items-center gap-3 border-b border-slate-100 p-4 dark:border-slate-700/60">
-                  <Avatar initials={CURRENT_USER.initials} size="lg" />
+                  <Avatar initials={displayUser.initials} size="lg" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{CURRENT_USER.name}</p>
-                    <p className="truncate text-[11px] text-slate-400">{CURRENT_USER.email}</p>
-                    <p className="mt-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">{CURRENT_USER.role}</p>
+                    <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{displayUser.name}</p>
+                    <p className="truncate text-[11px] text-slate-400">{displayUser.email}</p>
+                    <p className="mt-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">{displayUser.role}</p>
                   </div>
                 </div>
                 <div className="p-1.5">
@@ -312,10 +319,10 @@ export default function Header({
                   <button type="button" onClick={() => { setUserOpen(false); onNavigate("settings"); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><Settings size={15} /> Préférences</button>
                   <button type="button" onClick={() => { setUserOpen(false); onToast("Centre d’aide", "Le guide utilisateur et la documentation API sont disponibles."); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><CircleHelp size={15} /> Aide & documentation</button>
                   <div className="my-1 border-t border-slate-100 dark:border-slate-700/60" />
-                  <button type="button" onClick={() => { setUserOpen(false); onToast("Session sécurisée", "La déconnexion sera effective à la fermeture de votre session SSO.", ); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"><LogOut size={15} /> Se déconnecter</button>
+                  <button type="button" onClick={() => { setUserOpen(false); if (onSignOut) onSignOut(); else onToast("Session sécurisée", "La déconnexion sera effective à la fermeture de votre session SSO."); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"><LogOut size={15} /> Se déconnecter</button>
                 </div>
                 <div className="flex items-center gap-1.5 border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-[10px] text-slate-400 dark:border-slate-700/60 dark:bg-slate-900/30">
-                  <ShieldCheck size={12} className="text-emerald-500" /> Connexion protégée par 2FA
+                  <ShieldCheck size={12} className="text-emerald-500" /> {backendActive ? "Session Supabase · accès RLS actif" : "Démonstration locale · données navigateur"}
                 </div>
               </div>
             )}

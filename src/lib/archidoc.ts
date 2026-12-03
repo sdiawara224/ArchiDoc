@@ -85,6 +85,7 @@ export interface ArchiveDocument {
   paperLocation?: string;
   contractId?: string;
   ocr?: boolean;
+  storagePath?: string;
 }
 
 export type ContractStatus =
@@ -180,6 +181,16 @@ export interface AppUser {
   initials: string;
   color: string;
 }
+
+export const ROLE_LABELS: Record<string, string> = {
+  admin: "Administrateur système",
+  archiviste: "Archiviste",
+  juriste: "Juriste / gestionnaire",
+  responsable: "Responsable de service",
+  collaborateur: "Collaborateur",
+  direction: "Direction générale",
+  auditeur: "Auditeur / invité",
+};
 
 export const CURRENT_USER = {
   name: "Salifou Diawara",
