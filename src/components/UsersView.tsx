@@ -6,6 +6,7 @@ import {
   LockKeyhole,
   Mail,
   MoreHorizontal,
+  RefreshCw,
   Search,
   ShieldCheck,
   UserCheck,
@@ -73,6 +74,7 @@ function profileToUser(profile: Profile): AppUser {
 export default function UsersView({ backendActive, canManageUsers, onToast }: UsersViewProps) {
   const [users, setUsers] = useState<AppUser[]>(INITIAL_USERS);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | AppUser["status"]>("all");
   const [loading, setLoading] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [name, setName] = useState("");
@@ -115,10 +117,25 @@ export default function UsersView({ backendActive, canManageUsers, onToast }: Us
     };
   }, [menuId]);
 
+  const refreshProfiles = () => {
+    if (!backendActive) return;
+    setLoading(true);
+    fetchProfiles()
+      .then((profiles) => {
+        setUsers(profiles.map(profileToUser));
+        onToast("Annuaire actualisé", `${profiles.length} profil${profiles.length > 1 ? "s" : ""} chargé${profiles.length > 1 ? "s" : ""}.`, "success");
+      })
+      .catch((error) => { onToast("Annuaire indisponible", errorMessage(error), "error"); })
+      .finally(() => { setLoading(false); });
+  };
+
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("fr");
-    return users.filter((u) => !q || [u.name, u.email, u.role, u.department ?? ""].join(" ").toLocaleLowerCase("fr").includes(q));
-  }, [users, query]);
+    return users.filter((u) => {
+      if (statusFilter !== "all" && u.status !== statusFilter) return false;
+      return !q || [u.name, u.email, u.role, u.department ?? ""].join(" ").toLocaleLowerCase("fr").includes(q);
+    });
+  }, [users, query, statusFilter]);
 
   const invite = () => {
     if (!name.trim() || !email.trim()) {
@@ -205,6 +222,17 @@ export default function UsersView({ backendActive, canManageUsers, onToast }: Us
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:p-5">
           <div className="relative min-w-0 flex-1"><Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nom, e-mail, rôle ou service…" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3 text-xs outline-none focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-500/10 dark:border-slate-700 dark:bg-slate-900/50 dark:text-white" /></div>
+          <Select aria-label="Filtrer par statut" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "all" | AppUser["status"])} className="!h-10 !w-auto">
+            <option value="all">Tous les statuts</option>
+            <option value="Actif">Actif</option>
+            <option value="Invité">Invité</option>
+            <option value="Désactivé">Désactivé</option>
+          </Select>
+          {backendActive && (
+            <Button size="sm" variant="secondary" onClick={refreshProfiles} disabled={loading} aria-label="Actualiser l’annuaire">
+              <RefreshCw size={14} className={loading ? "animate-spin" : undefined} /> Actualiser
+            </Button>
+          )}
           {backendActive ? <Badge tone="green" dot>Annuaire Supabase</Badge> : <Badge tone="slate" dot>Annuaire de démonstration</Badge>}
         </div>
         <div className="overflow-x-auto">

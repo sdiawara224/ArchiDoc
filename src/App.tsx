@@ -62,6 +62,7 @@ import {
   appendAudit,
   createAlert,
   createDocumentShare,
+  createWorkflowRequest,
   deleteAutomaticAlerts,
   deleteDocumentPermanently,
   fetchDocumentShares,
@@ -712,11 +713,12 @@ export default function App() {
     setSeedBusy(true);
     try {
       const counts = await seedBackendDemo(session.user.id);
-      const data = await loadBackendData();
+      const [data, reqs] = await Promise.all([loadBackendData(), fetchWorkflowRequests().catch(() => [] as WorkflowRequest[])]);
       setDocuments(data.documents);
       setContracts(data.contracts);
       setAlerts(data.alerts);
       setAudit(data.audit);
+      setWorkflowRequests(reqs);
       setSeedHidden(true);
       notify("Données de démonstration importées", `${counts.documents} documents, ${counts.contracts} contrats et ${counts.alerts} alertes.`, "success");
     } catch (error) {
@@ -750,8 +752,44 @@ export default function App() {
   const unreadAlerts = alerts.filter((alert) => !alert.treated).length;
   const canManageTrash = !backendActive || ["admin", "archiviste"].includes(profile?.role ?? "");
   const canEditDocuments = !backendActive || ["admin", "archiviste", "juriste", "responsable", "collaborateur"].includes(profile?.role ?? "");
+  const canToggleLegalHold = !backendActive || ["admin", "archiviste", "juriste", "responsable"].includes(profile?.role ?? "");
   const canEditContracts = !backendActive || ["admin", "archiviste", "juriste", "responsable"].includes(profile?.role ?? "");
   const selectedContractFresh = useMemo(() => selectedContract ? contracts.find((c) => c.id === selectedContract.id) ?? selectedContract : null, [contracts, selectedContract]);
+
+  const submitContractForValidation = useCallback(async (contract: Contract) => {
+    if (!backendActive || !session) return;
+    try {
+      const created = await createWorkflowRequest(
+        {
+          reference: contract.reference,
+          title: `Validation — ${contract.title}`,
+          department: contract.department,
+          contractId: contract.id,
+          amount: contract.amount,
+          priority: "Haute",
+          due: contract.noticeDeadline,
+          requesterName: activeUser.name,
+          requesterInitials: activeUser.initials,
+        },
+        session.user.id,
+      );
+      setWorkflowRequests((prev) => [created, ...prev]);
+      if (contract.status !== "En validation") {
+        await updateContract({
+          ...contract,
+          status: "En validation",
+          history: [
+            { id: uid(), date: new Date().toISOString().slice(0, 10), label: "Soumis au circuit de validation", author: activeUser.name },
+            ...contract.history,
+          ],
+        });
+      }
+      addAudit("Création", `Demande de validation — ${contract.title}`, contract.reference);
+      notify("Demande soumise", `${contract.reference} a été transmis au circuit de validation.`, "success");
+    } catch (error) {
+      notify("Soumission impossible", errorMessage(error), "error");
+    }
+  }, [activeUser.initials, activeUser.name, addAudit, backendActive, notify, session, updateContract]);
 
   const navigate = (next: View) => {
     if (next !== "documents") setDocumentsDepartmentFilter(undefined);
@@ -901,7 +939,7 @@ export default function App() {
                 userName={activeUser.firstName}
               />
             )}
-            {view === "documents" && <DocumentsView documents={documents} trash={trash} canManageTrash={canManageTrash} demoData={!backendActive} initialDepartment={documentsDepartmentFilter} onOpenDocument={openDocument} onDownloadDocument={downloadDocument} onNewDocument={openNewDocument} onShareDocument={shareDoc} onMoveToTrash={moveDocumentToTrash} onRestoreDocument={restoreFromTrash} onPurgeDocument={purgeDocument} onToggleLegalHold={toggleLegalHold} onToast={notify} />}
+            {view === "documents" && <DocumentsView documents={documents} trash={trash} canManageTrash={canManageTrash} canEdit={canEditDocuments} canToggleLegalHold={canToggleLegalHold} demoData={!backendActive} initialDepartment={documentsDepartmentFilter} onOpenDocument={openDocument} onDownloadDocument={downloadDocument} onNewDocument={openNewDocument} onShareDocument={shareDoc} onMoveToTrash={moveDocumentToTrash} onRestoreDocument={restoreFromTrash} onPurgeDocument={purgeDocument} onToggleLegalHold={toggleLegalHold} onToast={notify} />}
             {view === "contracts" && <ContractsView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onCreateAlert={createContractAlert} onToast={notify} />}
             {view === "calendar" && <CalendarView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onToast={notify} />}
             {view === "alerts" && <AlertsView alerts={alerts} contracts={contracts} onMarkAlert={markAlert} onMarkAllAlerts={markAllAlerts} onOpenContract={openContract} onNavigate={navigate} onToast={notify} />}
@@ -934,7 +972,7 @@ export default function App() {
                 onToast={notify}
               />
             )}
-            {view === "reports" && <ReportsView documents={documents} contracts={contracts} audit={audit} demoData={!backendActive} onToast={notify} />}
+            {view === "reports" && <ReportsView documents={documents} contracts={contracts} audit={audit} alerts={alerts} demoData={!backendActive} onToast={notify} />}
             {view === "audit" && <AuditView entries={audit} demoData={!backendActive} documentCount={documents.length} onToast={notify} />}
             {view === "users" && <UsersView backendActive={backendActive} canManageUsers={profile?.role === "admin"} onToast={notify} />}
             {view === "settings" && <SettingsView key={settingsResetKey} backendActive={backendActive} onToast={notify} onResetData={resetData} />}
@@ -951,6 +989,7 @@ export default function App() {
         auditEntries={audit}
         currentUserName={activeUser.name}
         canEdit={canEditDocuments}
+        canToggleLegalHold={canToggleLegalHold}
         onClose={() => setSelectedDocument(null)}
         onDownload={downloadDocument}
         onShare={shareDoc}
@@ -972,6 +1011,7 @@ export default function App() {
         onClose={() => setSelectedContract(null)}
         onOpenDocument={openDocument}
         onUpdateContract={updateContract}
+        onSubmitValidation={backendActive ? submitContractForValidation : undefined}
         onMarkAlert={markAlert}
         onCreateAlert={createContractAlert}
         onAddDocument={(contract) => openNewDocument(contract.id)}

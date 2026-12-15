@@ -10,6 +10,7 @@ import {
   Mail,
   MessageSquare,
   Plus,
+  X,
 } from "lucide-react";
 import { Badge, Button, ContractStatusBadge, PageHeader, Toggle, downloadBlob } from "@/components/ui";
 import {
@@ -281,7 +282,26 @@ export default function CalendarView({ contracts, onOpenContract, onNewContract,
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Délais par défaut</p>
               <p className="mt-1 text-[10.5px] leading-relaxed text-slate-400">Appliqués à la date limite de préavis et à la date de fin.</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {rules.delays.map((days) => <Badge key={days} tone="indigo" className="px-3 py-1.5">J-{days} <Check size={11} /></Badge>)}
+                {rules.delays.map((days) => (
+                  <Badge key={days} tone="indigo" className="gap-1.5 px-3 py-1.5">
+                    J-{days}
+                    {rules.delays.length > 1 ? (
+                      <button
+                        type="button"
+                        aria-label={`Supprimer le délai J-${days}`}
+                        onClick={() => {
+                          setRules((prev) => ({ ...prev, delays: prev.delays.filter((d) => d !== days) }));
+                          onToast("Délai retiré", `Le rappel J-${days} a été retiré (pensez à enregistrer).`, "info");
+                        }}
+                        className="rounded-full p-0.5 text-current opacity-70 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                      >
+                        <X size={11} />
+                      </button>
+                    ) : (
+                      <Check size={11} />
+                    )}
+                  </Badge>
+                ))}
                 <button type="button" onClick={() => {
                   const answer = window.prompt("Délai du rappel avant échéance (en jours)", "15");
                   if (answer === null) return;

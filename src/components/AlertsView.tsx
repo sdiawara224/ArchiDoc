@@ -25,6 +25,17 @@ import {
   type Contract,
   type View,
 } from "@/lib/archidoc";
+import { loadAlertRules } from "@/lib/alert-rules";
+
+function readEscalationDelayDays(): number {
+  try {
+    const saved = JSON.parse(localStorage.getItem("archidoc-settings") ?? "null") as { escalationDelay?: string } | null;
+    const n = Number.parseInt(saved?.escalationDelay ?? "5", 10);
+    return Number.isFinite(n) && n > 0 ? n : 5;
+  } catch {
+    return 5;
+  }
+}
 
 interface AlertsViewProps {
   alerts: AlertItem[];
@@ -40,6 +51,8 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
   const [tab, setTab] = useState<"pending" | "treated" | "all">("pending");
   const [priority, setPriority] = useState<"all" | AlertItem["priority"]>("all");
   const [query, setQuery] = useState("");
+  const alertRules = loadAlertRules();
+  const escalationDelay = readEscalationDelayDays();
 
   const pending = alerts.filter((a) => !a.treated);
   const filtered = useMemo(() => {
@@ -169,13 +182,13 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
           <section className="card p-5">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300"><Clock3 size={19} /></span>
-              <div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Escalade automatique</h2><p className="text-[10.5px] text-slate-400">Délai de traitement : 5 jours</p></div>
+              <div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Escalade automatique</h2><p className="text-[10.5px] text-slate-400">Délai de traitement : {escalationDelay} jours</p></div>
             </div>
             <div className="relative mt-5 space-y-4 pl-5 before:absolute before:bottom-3 before:left-[7px] before:top-2 before:w-px before:bg-slate-200 dark:before:bg-slate-700">
               {[
                 { day: "J0", title: "Alerte déclenchée", text: "Responsable du contrat", active: true },
-                { day: "J+5", title: "Première escalade", text: "Responsable de service", active: true },
-                { day: "J+10", title: "Escalade direction", text: "Direction générale", active: false },
+                { day: `J+${escalationDelay}`, title: "Première escalade", text: "Responsable de service", active: true },
+                { day: `J+${escalationDelay * 2}`, title: "Escalade direction", text: "Direction générale", active: false },
               ].map((step) => (
                 <div key={step.day} className="relative">
                   <span className={cn("absolute -left-5 top-1 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-[#131c2e]", step.active ? "bg-brand-400" : "bg-slate-300 dark:bg-slate-600")} />
@@ -191,9 +204,9 @@ export default function AlertsView({ alerts, contracts, onMarkAlert, onMarkAllAl
             <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Canaux configurés</h3>
             <div className="mt-4 space-y-3">
               {[
-                { icon: BellRing, label: "Application", detail: "Temps réel", active: true },
-                { icon: Mail, label: "E-mail", detail: "alertes@entreprise.gn", active: true },
-                { icon: MessageSquare, label: "SMS / WhatsApp", detail: "Option non activée", active: false },
+                { icon: BellRing, label: "Application", detail: alertRules.channels.app ? "Temps réel" : "Désactivé", active: alertRules.channels.app },
+                { icon: Mail, label: "E-mail", detail: alertRules.channels.email ? "Envoi activé" : "Désactivé", active: alertRules.channels.email },
+                { icon: MessageSquare, label: "SMS / WhatsApp", detail: alertRules.channels.sms ? "Envoi activé" : "Option non activée", active: alertRules.channels.sms },
               ].map((channel) => (
                 <div key={channel.label} className="flex items-center gap-3">
                   <span className={cn("flex h-8 w-8 items-center justify-center rounded-lg", channel.active ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-slate-100 text-slate-400 dark:bg-slate-800")}><channel.icon size={15} /></span>

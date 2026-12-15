@@ -110,6 +110,7 @@ export default function Dashboard({
   onNewDocument,
   onNewContract,
   onDownloadDocument,
+  onMarkAlert,
   demoData,
   userName,
 }: DashboardProps) {
@@ -271,7 +272,17 @@ export default function Dashboard({
               {criticalTitles.length > 0 ? criticalTitles.join(" · ") : "Des échéances contractuelles demandent votre attention."}
             </p>
           </div>
-          <Button variant="danger" size="sm" onClick={() => onNavigate("alerts")}>Traiter maintenant <ArrowRight size={14} /></Button>
+          <div className="flex flex-wrap items-center gap-2 pr-6 sm:pr-0">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onMarkAlert(criticalAlerts[0].id)}
+              title={`Marquer traitée : ${criticalAlerts[0].message}`}
+            >
+              <CheckCircle2 size={14} /> {criticalAlerts.length === 1 ? "Marquer traitée" : "Traiter la 1ʳᵉ"}
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => onNavigate("alerts")}>Traiter maintenant <ArrowRight size={14} /></Button>
+          </div>
           <button type="button" onClick={() => setBannerVisible(false)} className="absolute right-2 top-2 rounded-lg p-1.5 text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/10" aria-label="Masquer l’alerte"><XCircle size={16} /></button>
         </div>
       )}

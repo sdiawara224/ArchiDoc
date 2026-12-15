@@ -58,6 +58,8 @@ interface DocumentsViewProps {
   documents: ArchiveDocument[];
   trash: ArchiveDocument[];
   canManageTrash: boolean;
+  canEdit?: boolean;
+  canToggleLegalHold?: boolean;
   demoData: boolean;
   initialDepartment?: Department | "all";
   onOpenDocument: (doc: ArchiveDocument) => void;
@@ -77,6 +79,8 @@ export default function DocumentsView({
   documents,
   trash,
   canManageTrash,
+  canEdit = true,
+  canToggleLegalHold = true,
   demoData,
   initialDepartment,
   onOpenDocument,
@@ -415,6 +419,7 @@ export default function DocumentsView({
                 const doc = documents.find((item) => item.id === selected[0]);
                 if (doc) onShareDocument(doc);
               }}><Share2 size={14} /> Partager</Button>
+              {canEdit && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -438,6 +443,7 @@ export default function DocumentsView({
               >
                 <Trash2 size={14} /> Corbeille
               </Button>
+              )}
               <Button size="sm" variant="ghost" onClick={() => setSelected([])}><X size={14} /> Annuler</Button>
             </div>
           </div>
@@ -514,9 +520,21 @@ export default function DocumentsView({
                             <div className="absolute right-0 top-9 z-20 w-52 animate-dropdown-in rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-[#172033]">
                               <button type="button" onClick={() => { setMenuId(null); onShareDocument(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><Share2 size={14} /> Partager de façon sécurisée</button>
                               <button type="button" onClick={() => { setMenuId(null); onOpenDocument(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><History size={14} /> Historique des versions</button>
-                              <button type="button" onClick={() => { setMenuId(null); onToggleLegalHold(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><LockKeyhole size={14} /> {doc.legalHold ? "Lever le gel juridique" : "Appliquer un gel juridique"}</button>
-                              <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
-                              <button type="button" disabled={doc.legalHold} onClick={() => { setMenuId(null); onMoveToTrash(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-rose-400 dark:hover:bg-rose-500/10"><Trash2 size={14} /> {doc.legalHold ? "Corbeille bloquée (gel)" : "Mettre à la corbeille"}</button>
+                              <button
+                                type="button"
+                                disabled={!canToggleLegalHold}
+                                title={!canToggleLegalHold ? "Réservé aux rôles habilités (Admin, Archiviste, Juriste, Responsable)" : undefined}
+                                onClick={() => { setMenuId(null); onToggleLegalHold(doc); }}
+                                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
+                              >
+                                <LockKeyhole size={14} /> {doc.legalHold ? "Lever le gel juridique" : "Appliquer un gel juridique"}
+                              </button>
+                              {canEdit && (
+                                <>
+                                  <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
+                                  <button type="button" disabled={doc.legalHold} onClick={() => { setMenuId(null); onMoveToTrash(doc); }} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-rose-400 dark:hover:bg-rose-500/10"><Trash2 size={14} /> {doc.legalHold ? "Corbeille bloquée (gel)" : "Mettre à la corbeille"}</button>
+                                </>
+                              )}
                             </div>
                             </>
                           )}
@@ -530,30 +548,67 @@ export default function DocumentsView({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {pageItems.map((doc) => (
-              <article key={doc.id} className="group rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lg hover:shadow-brand-500/5 dark:border-slate-700/70 dark:bg-slate-800/30 dark:hover:border-brand-500/30">
-                <div className="flex items-start justify-between">
-                  <DocumentIcon type={doc.type} size="lg" />
-                  <ConfidentialityBadge level={doc.confidentiality} compact />
-                </div>
-                <button type="button" onClick={() => onOpenDocument(doc)} className="mt-4 block w-full text-left">
-                  <h3 className="line-clamp-2 min-h-10 text-[13px] font-semibold leading-relaxed text-slate-800 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">{doc.title}</h3>
-                  <p className="mt-1 font-mono text-[9.5px] text-slate-400">{doc.reference}</p>
-                </button>
-                <div className="mt-3 flex items-center gap-2 text-[10px] text-slate-400">
-                  <span>{doc.type}</span><span>·</span><span>{fmtBytes(doc.size)}</span>
-                  {doc.ocr && <Sparkles size={11} className="ml-auto text-brand-600 dark:text-brand-300" />}
-                </div>
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-700/60">
-                  <span className="text-[10px] text-slate-400">{fmtDate(doc.date)}</span>
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => onOpenDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10"><Eye size={14} /></button>
-                    <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10"><Download size={14} /></button>
-                    <button type="button" onClick={() => onShareDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10"><Share2 size={14} /></button>
+            {pageItems.map((doc) => {
+              const isSelected = selected.includes(doc.id);
+              return (
+                <article
+                  key={doc.id}
+                  className={cn(
+                    "group rounded-2xl border bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lg hover:shadow-brand-500/5 dark:bg-slate-800/30 dark:hover:border-brand-500/30",
+                    isSelected ? "border-brand-400 ring-2 ring-brand-400/25 dark:border-brand-400/60" : "border-slate-200 dark:border-slate-700/70",
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelected(doc.id)}
+                        className="mt-1 h-4 w-4 rounded border-slate-300 accent-brand-500"
+                        aria-label={`Sélectionner ${doc.title}`}
+                      />
+                      <DocumentIcon type={doc.type} size="lg" />
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <ConfidentialityBadge level={doc.confidentiality} compact />
+                      {doc.legalHold && (
+                        <Badge tone="red" className="px-1.5 py-0.5 text-[9px]">
+                          <LockKeyhole size={9} /> Gel
+                        </Badge>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                  <button type="button" onClick={() => onOpenDocument(doc)} className="mt-4 block w-full text-left">
+                    <h3 className="line-clamp-2 min-h-10 text-[13px] font-semibold leading-relaxed text-slate-800 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">{doc.title}</h3>
+                    <p className="mt-1 font-mono text-[9.5px] text-slate-400">{doc.reference}</p>
+                  </button>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                    <span>{doc.type}</span><span>·</span><span>{fmtBytes(doc.size)}</span>
+                    <Badge tone={doc.lifecycle === "Actif" ? "green" : doc.lifecycle === "Archive intermédiaire" ? "blue" : doc.lifecycle === "Conservation définitive" ? "violet" : "red"} className="ml-auto px-1.5 py-0.5 text-[9px]">{doc.lifecycle}</Badge>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-700/60">
+                    <span className="text-[10px] text-slate-400">{fmtDate(doc.date)}</span>
+                    <div className="flex gap-1">
+                      <button type="button" onClick={() => onOpenDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10" aria-label="Consulter"><Eye size={14} /></button>
+                      <button type="button" onClick={() => onDownloadDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10" aria-label="Télécharger"><Download size={14} /></button>
+                      <button type="button" onClick={() => onShareDocument(doc)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/10" aria-label="Partager"><Share2 size={14} /></button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          disabled={doc.legalHold}
+                          title={doc.legalHold ? "Corbeille bloquée (gel juridique)" : "Mettre à la corbeille"}
+                          onClick={() => onMoveToTrash(doc)}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-rose-500/10"
+                          aria-label={`Mettre ${doc.title} à la corbeille`}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
 

@@ -370,4 +370,46 @@ describe("ArchiDoc — régressions de l’audit", () => {
       expect(select.value).toBe("Juridique");
     });
   });
+
+  it("supprime un délai de rappel et reflète les canaux d’alerte configurés", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(navButton("Calendrier"));
+    await user.click(screen.getByRole("button", { name: /paramètres des alertes/i }));
+    await user.click(screen.getByRole("button", { name: /supprimer le délai j-7/i }));
+    await user.click(screen.getByRole("switch", { name: /sms \/ whatsapp/i }));
+    await user.click(screen.getByRole("button", { name: /enregistrer les règles/i }));
+
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem("archidoc-alert-rules") ?? "{}") as { delays?: number[]; channels?: { sms?: boolean } };
+      expect(saved.delays).not.toContain(7);
+      expect(saved.channels?.sms).toBe(true);
+    });
+
+    await user.click(navButton("Alertes"));
+    expect(screen.getAllByText("Envoi activé")).toHaveLength(2);
+  });
+
+  it("permet la sélection multiple en vue grille des documents", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(navButton("Documents"));
+    await user.click(screen.getByRole("button", { name: /vue grille/i }));
+    const checkboxes = screen.getAllByRole("checkbox", { name: /sélectionner /i });
+    expect(checkboxes.length).toBeGreaterThan(0);
+    await user.click(checkboxes[0]);
+    expect(screen.getByText(/document sélectionné/i)).toBeInTheDocument();
+  });
+
+  it("calcule les indicateurs de recette dans Rapports", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(navButton("Rapports"));
+    expect(screen.getByText("Intégrité SHA-256")).toBeInTheDocument();
+    expect(screen.getByText("Actions tracées")).toBeInTheDocument();
+    expect(screen.getByText("Alertes traitées")).toBeInTheDocument();
+  });
 });

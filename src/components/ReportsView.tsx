@@ -15,12 +15,13 @@ import {
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import ChartTooltip from "@/components/ChartTooltip";
 import { Badge, Button, PageHeader, Select, Toggle, documentToCSV, downloadBlob } from "@/components/ui";
-import { INITIAL_DOCUMENTS, cn, fmtMoney, fmtNumber, parseDate, type ArchiveDocument, type AuditEntry, type Contract } from "@/lib/archidoc";
+import { INITIAL_DOCUMENTS, cn, fmtMoney, fmtNumber, parseDate, type AlertItem, type ArchiveDocument, type AuditEntry, type Contract } from "@/lib/archidoc";
 
 interface ReportsViewProps {
   documents: ArchiveDocument[];
   contracts: Contract[];
   audit: AuditEntry[];
+  alerts?: AlertItem[];
   demoData: boolean;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
@@ -48,16 +49,27 @@ const DEMO_DEPT_AMOUNTS = [
   { name: "RH", amount: 251_000_000, color: "#f59e0b" },
 ];
 
-export default function ReportsView({ documents, contracts, audit, demoData, onToast }: ReportsViewProps) {
+export default function ReportsView({ documents, contracts, audit, alerts = [], demoData, onToast }: ReportsViewProps) {
+  const activeContracts = useMemo(
+    () => contracts.filter((contract) => ["Actif", "À renouveler"].includes(contract.status)),
+    [contracts],
+  );
+  const currencyTotals = useMemo(() => {
+    const map = new Map<Contract["currency"], number>();
+    activeContracts.forEach((c) => map.set(c.currency, (map.get(c.currency) ?? 0) + c.amount));
+    return Array.from(map.entries());
+  }, [activeContracts]);
+  const primaryCurrency: Contract["currency"] = currencyTotals[0]?.[0] ?? "GNF";
+  const multiCurrency = currencyTotals.length > 1;
   const deptAmounts = useMemo(() => {
     if (demoData) return DEMO_DEPT_AMOUNTS;
     const palette = ["#b88a00", "#8b5cf6", "#ec4899", "#0ea5e9", "#10b981", "#f59e0b", "#14b8a6", "#f97316"];
     const totals = new Map<string, number>();
-    contracts
-      .filter((contract) => ["Actif", "À renouveler"].includes(contract.status))
+    activeContracts
+      .filter((contract) => !multiCurrency || contract.currency === primaryCurrency)
       .forEach((contract) => totals.set(contract.department, (totals.get(contract.department) ?? 0) + contract.amount));
     return Array.from(totals, ([name, amount], index) => ({ name, amount, color: palette[index % palette.length] }));
-  }, [contracts, demoData]);
+  }, [activeContracts, demoData, multiCurrency, primaryCurrency]);
 
   const currentYear = String(new Date().getFullYear());
   const [period, setPeriod] = useState(currentYear);
@@ -215,8 +227,15 @@ export default function ReportsView({ documents, contracts, audit, demoData, onT
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <section className="card p-5 sm:p-6 xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><BarChart3 size={19} /></span><div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Engagements par service</h2><p className="text-[11px] text-slate-400">Contrats actifs et à renouveler</p></div></div>
-            <div className="text-right"><p className="font-display text-lg font-bold text-slate-900 dark:text-white">{fmtMoney(deptAmounts.reduce((s, d) => s + d.amount, 0), "GNF", true)}</p><p className="text-[10px] text-slate-400">Montant total engagé</p></div>
+            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><BarChart3 size={19} /></span><div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Engagements par service</h2><p className="text-[11px] text-slate-400">Contrats actifs et à renouveler{multiCurrency ? ` (devise principale : ${primaryCurrency})` : ""}</p></div></div>
+            <div className="text-right">
+              <p className="font-display text-lg font-bold text-slate-900 dark:text-white">{fmtMoney(deptAmounts.reduce((s, d) => s + d.amount, 0), demoData ? "GNF" : primaryCurrency, true)}</p>
+              <p className="text-[10px] text-slate-400">
+                {multiCurrency
+                  ? currencyTotals.filter(([cur]) => cur !== primaryCurrency).map(([cur, amt]) => `+ ${fmtMoney(amt, cur, true)}`).join(" · ")
+                  : "Montant total engagé"}
+              </p>
+            </div>
           </div>
           <div className="mt-5 h-[290px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -224,7 +243,7 @@ export default function ReportsView({ documents, contracts, audit, demoData, onT
                 <CartesianGrid strokeDasharray="3 6" horizontal={false} stroke="rgba(148,163,184,.2)" />
                 <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 10 }} tickFormatter={(v) => `${Math.round(Number(v) / 1_000_000_000 * 10) / 10} Md`} />
                 <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 11 }} width={90} />
-                <Tooltip content={<ChartTooltip format={(v) => fmtMoney(v, "GNF", true)} />} cursor={{ fill: "rgba(99,102,241,.05)" }} />
+                <Tooltip content={<ChartTooltip format={(v) => fmtMoney(v, demoData ? "GNF" : primaryCurrency, true)} />} cursor={{ fill: "rgba(99,102,241,.05)" }} />
                 <Bar dataKey="amount" name="Engagé" radius={[0, 6, 6, 0]} barSize={18} animationDuration={800}>{deptAmounts.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -251,12 +270,18 @@ export default function ReportsView({ documents, contracts, audit, demoData, onT
       <section className="card p-5 sm:p-6">
         <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300"><Table2 size={19} /></span><div><h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">Indicateurs de recette</h2><p className="text-[11px] text-slate-400">Objectifs mesurables du cahier des charges</p></div></div>
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            { label: "Recherche d’un document", value: "< 30 s", target: "Objectif : moins de 30 secondes", progress: 96 },
-            { label: "Contrats avec échéances", value: contracts.length ? "100 %" : "—", target: `${contracts.length} fiche${contracts.length > 1 ? "s" : ""} avec dates calculées`, progress: contracts.length ? 100 : 0 },
-            { label: "Actions tracées", value: "Journal", target: "Horodatage et exports locaux", progress: 100 },
-            { label: "Alertes déclenchées à temps", value: "À mesurer", target: "Supervision des alertes requise", progress: 0 },
-          ].map((kpi) => (
+          {(() => {
+            const treatedAlerts = alerts.filter((a) => a.treated).length;
+            const alertRate = alerts.length > 0 ? Math.round((treatedAlerts / alerts.length) * 100) : 0;
+            const verifiedHashes = documents.filter((d) => /^[a-f0-9]{64}$/i.test(d.hash)).length;
+            const hashRate = documents.length > 0 ? Math.round((verifiedHashes / documents.length) * 100) : 0;
+            return [
+              { label: "Intégrité SHA-256", value: documents.length ? `${hashRate} %` : "—", target: `${verifiedHashes}/${documents.length} empreintes conformes`, progress: hashRate },
+              { label: "Contrats avec échéances", value: contracts.length ? "100 %" : "—", target: `${contracts.length} fiche${contracts.length > 1 ? "s" : ""} avec dates calculées`, progress: contracts.length ? 100 : 0 },
+              { label: "Actions tracées", value: fmtNumber(audit.length), target: `${periodAudit.length} sur la période sélectionnée`, progress: audit.length ? 100 : 0 },
+              { label: "Alertes traitées", value: alerts.length ? `${alertRate} %` : "—", target: alerts.length ? `${treatedAlerts}/${alerts.length} alertes clôturées` : "Aucune alerte enregistrée", progress: alertRate },
+            ];
+          })().map((kpi) => (
             <div key={kpi.label} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
               <div className="flex items-center justify-between"><p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">{kpi.label}</p><CheckCircle2 size={14} className="text-emerald-500" /></div>
               <p className="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{kpi.value}</p>

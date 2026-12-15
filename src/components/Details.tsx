@@ -15,6 +15,7 @@ import {
   FileSignature,
   FileText,
   Fingerprint,
+  GitBranch,
   History,
   Info,
   Loader2,
@@ -83,6 +84,7 @@ interface DocumentDetailsProps {
   auditEntries: AuditEntry[];
   currentUserName: string;
   canEdit?: boolean;
+  canToggleLegalHold?: boolean;
   onClose: () => void;
   onDownload: (doc: ArchiveDocument) => void;
   onShare: (doc: ArchiveDocument) => void;
@@ -99,7 +101,7 @@ interface DocumentDetailsProps {
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
-export function DocumentDetails({ document, contract, auditEntries, currentUserName, canEdit = true, onClose, onDownload, onShare, onOpenContract, onToggleLegalHold, onUpdateDocument, onMoveToTrash, onUploadVersion, onDownloadVersion, onPrint, onToast }: DocumentDetailsProps) {
+export function DocumentDetails({ document, contract, auditEntries, currentUserName, canEdit = true, canToggleLegalHold = true, onClose, onDownload, onShare, onOpenContract, onToggleLegalHold, onUpdateDocument, onMoveToTrash, onUploadVersion, onDownloadVersion, onPrint, onToast }: DocumentDetailsProps) {
   const [tab, setTab] = useState<"preview" | "metadata" | "versions" | "lifecycle">("preview");
   const [zoom, setZoom] = useState(85);
   const [verified, setVerified] = useState(false);
@@ -219,7 +221,7 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
             <Button size="sm" variant="primary" onClick={() => onDownload(document)}><Download size={14} /> Télécharger</Button>
             <Button size="sm" variant="secondary" onClick={() => onShare(document)}><Share2 size={14} /> Partager</Button>
             <Button size="sm" variant="secondary" onClick={printDocument}><Printer size={14} /> Imprimer</Button>
-            {onMoveToTrash && (
+            {onMoveToTrash && canEdit && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -286,7 +288,16 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
             <Badge tone={document.lifecycle === "Actif" ? "green" : "blue"}>{document.lifecycle}</Badge>
             {document.ocr && <Badge tone="indigo"><Sparkles size={10} /> OCR français</Badge>}
             {document.legalHold && <Badge tone="red"><LockKeyhole size={10} /> Gel juridique</Badge>}
-            <Button size="sm" variant="secondary" className="ml-auto" onClick={() => onToggleLegalHold(document)}><LockKeyhole size={13} /> {document.legalHold ? "Lever le gel" : "Appliquer un gel"}</Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="ml-auto"
+              disabled={!canToggleLegalHold}
+              title={!canToggleLegalHold ? "Réservé aux rôles habilités (Admin, Archiviste, Juriste, Responsable)" : undefined}
+              onClick={() => onToggleLegalHold(document)}
+            >
+              <LockKeyhole size={13} /> {document.legalHold ? "Lever le gel" : "Appliquer un gel"}
+            </Button>
           </div>
           <section>
             <div className="flex items-center justify-between gap-2">
@@ -401,7 +412,7 @@ export function DocumentDetails({ document, contract, auditEntries, currentUserN
             </div>
             <div className="flex items-center gap-2">
               <Badge tone="indigo">Version {document.version} active</Badge>
-              {onUploadVersion && (
+              {onUploadVersion && canEdit && (
                 <Button size="sm" variant="primary" onClick={() => setVersionFormOpen((open) => !open)}>
                   <UploadCloud size={14} /> Nouvelle version
                 </Button>
@@ -603,13 +614,14 @@ interface ContractDetailsProps {
   onClose: () => void;
   onOpenDocument: (doc: ArchiveDocument) => void;
   onUpdateContract: (contract: Contract) => Promise<void> | void;
+  onSubmitValidation?: (contract: Contract) => Promise<void> | void;
   onMarkAlert: (id: string) => void;
   onCreateAlert: (contract: Contract) => void;
   onAddDocument: (contract: Contract) => void;
   onToast: (title: string, description?: string, kind?: "success" | "error" | "info" | "warning") => void;
 }
 
-export function ContractDetails({ contract, documents, alerts, currentUserName, canEdit = true, onClose, onOpenDocument, onUpdateContract, onMarkAlert, onCreateAlert, onAddDocument, onToast }: ContractDetailsProps) {
+export function ContractDetails({ contract, documents, alerts, currentUserName, canEdit = true, onClose, onOpenDocument, onUpdateContract, onSubmitValidation, onMarkAlert, onCreateAlert, onAddDocument, onToast }: ContractDetailsProps) {
   const [tab, setTab] = useState<"summary" | "alerts" | "documents" | "execution">("summary");
   const [avenantOpen, setAvenantOpen] = useState(false);
   const [avenantEnd, setAvenantEnd] = useState("");
@@ -771,6 +783,22 @@ export function ContractDetails({ contract, documents, alerts, currentUserName, 
                 };
                 await commitContractUpdate(updated, "Contrat renouvelé", `Nouvelle période du ${fmtDate(renewedStart)} au ${fmtDate(renewedEnd)}. Les alertes ont été reprogrammées.`);
               }}><RotateCcw size={14} /> Marquer renouvelé</Button>
+              {onSubmitValidation && canEdit && contract.status !== "En validation" && (
+                <Button
+                  variant="secondary"
+                  disabled={savingContract}
+                  onClick={async () => {
+                    setSavingContract(true);
+                    try {
+                      await onSubmitValidation(contract);
+                    } finally {
+                      setSavingContract(false);
+                    }
+                  }}
+                >
+                  <GitBranch size={14} /> Soumettre à validation
+                </Button>
+              )}
               {canEdit && (
                 <div className="ml-auto min-w-[190px]">
                   <Select
