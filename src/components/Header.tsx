@@ -54,6 +54,8 @@ interface HeaderProps {
   onSignOut?: () => void;
   backendActive?: boolean;
   sidebarAutoHide?: boolean;
+  canCreateDocument?: boolean;
+  canCreateContract?: boolean;
 }
 
 export default function Header({
@@ -75,6 +77,8 @@ export default function Header({
   onSignOut,
   backendActive = false,
   sidebarAutoHide = false,
+  canCreateDocument = true,
+  canCreateContract = true,
 }: HeaderProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
@@ -250,6 +254,7 @@ export default function Header({
             )}
           </div>
 
+          {(canCreateDocument || canCreateContract) && (
           <div className="relative">
             <button
               type="button"
@@ -267,6 +272,7 @@ export default function Header({
             </button>
             {newOpen && (
               <div className="absolute right-0 top-[calc(100%+10px)] w-56 animate-dropdown-in rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl shadow-slate-900/15 dark:border-slate-700 dark:bg-[#131d2e]">
+                {canCreateDocument && (
                 <button
                   type="button"
                   onClick={() => {
@@ -278,6 +284,8 @@ export default function Header({
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><Plus size={16} /></span>
                   <span><span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">Verser un document</span><span className="text-[10px] text-slate-400">Import, OCR et indexation</span></span>
                 </button>
+                )}
+                {canCreateContract && (
                 <button
                   type="button"
                   onClick={() => {
@@ -289,9 +297,11 @@ export default function Header({
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-300"><FileSignature size={16} /></span>
                   <span><span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">Créer un contrat</span><span className="text-[10px] text-slate-400">Fiche et circuit de validation</span></span>
                 </button>
+                )}
               </div>
             )}
           </div>
+          )}
 
           <div className="relative ml-0.5">
             <button

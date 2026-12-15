@@ -894,6 +894,8 @@ export default function App() {
           onSignOut={isSupabaseConfigured ? handleSignOut : undefined}
           backendActive={backendActive}
           sidebarAutoHide={sidebarAutoHide}
+          canCreateDocument={canEditDocuments}
+          canCreateContract={canEditContracts}
         />
 
         <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
@@ -937,10 +939,12 @@ export default function App() {
                 onMarkAlert={markAlert}
                 demoData={!backendActive}
                 userName={activeUser.firstName}
+                canCreateDocument={canEditDocuments}
+                canCreateContract={canEditContracts}
               />
             )}
             {view === "documents" && <DocumentsView documents={documents} trash={trash} canManageTrash={canManageTrash} canEdit={canEditDocuments} canToggleLegalHold={canToggleLegalHold} demoData={!backendActive} initialDepartment={documentsDepartmentFilter} onOpenDocument={openDocument} onDownloadDocument={downloadDocument} onNewDocument={openNewDocument} onShareDocument={shareDoc} onMoveToTrash={moveDocumentToTrash} onRestoreDocument={restoreFromTrash} onPurgeDocument={purgeDocument} onToggleLegalHold={toggleLegalHold} onToast={notify} />}
-            {view === "contracts" && <ContractsView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onCreateAlert={createContractAlert} onToast={notify} />}
+            {view === "contracts" && <ContractsView contracts={contracts} canEdit={canEditContracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onCreateAlert={createContractAlert} onToast={notify} />}
             {view === "calendar" && <CalendarView contracts={contracts} onOpenContract={openContract} onNewContract={() => setNewContractOpen(true)} onToast={notify} />}
             {view === "alerts" && <AlertsView alerts={alerts} contracts={contracts} onMarkAlert={markAlert} onMarkAllAlerts={markAllAlerts} onOpenContract={openContract} onNavigate={navigate} onToast={notify} />}
             {view === "workflows" && (

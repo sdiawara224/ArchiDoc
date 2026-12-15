@@ -291,7 +291,7 @@ export default function DocumentsView({
               </Button>
             )}
             <Button variant="secondary" onClick={() => exportList()}><Download size={16} /> Exporter</Button>
-            <Button variant="primary" onClick={() => onNewDocument()}><UploadCloud size={16} /> Verser un document</Button>
+            {canEdit && <Button variant="primary" onClick={() => onNewDocument()}><UploadCloud size={16} /> Verser un document</Button>}
           </>
         }
       />

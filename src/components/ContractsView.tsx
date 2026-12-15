@@ -48,6 +48,7 @@ import { loadAlertRules } from "@/lib/alert-rules";
 
 interface ContractsViewProps {
   contracts: Contract[];
+  canEdit?: boolean;
   onOpenContract: (contract: Contract) => void;
   onNewContract: () => void;
   onCreateAlert: (contract: Contract) => void;
@@ -63,7 +64,7 @@ const tabs: { id: "all" | "active" | "renew" | "progress" | "closed"; label: str
   { id: "closed", label: "Clôturés" },
 ];
 
-export default function ContractsView({ contracts, onOpenContract, onNewContract, onCreateAlert, onToast }: ContractsViewProps) {
+export default function ContractsView({ contracts, canEdit = true, onOpenContract, onNewContract, onCreateAlert, onToast }: ContractsViewProps) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<typeof tabs[number]["id"]>("all");
   const [category, setCategory] = useState<ContractCategory | "all">("all");
@@ -99,7 +100,19 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const totalCommitted = contracts.filter((c) => ["Actif", "À renouveler"].includes(c.status)).reduce((sum, c) => sum + c.amount, 0);
+  const currencyTotals = useMemo(() => {
+    const totals = new Map<Contract["currency"], number>();
+    contracts
+      .filter((c) => ["Actif", "À renouveler"].includes(c.status))
+      .forEach((c) => totals.set(c.currency, (totals.get(c.currency) ?? 0) + c.amount));
+    return Array.from(totals.entries());
+  }, [contracts]);
+  const primaryCurrency: Contract["currency"] = currencyTotals[0]?.[0] ?? "GNF";
+  const totalCommitted = currencyTotals[0]?.[1] ?? 0;
+  const secondaryCurrencies = currencyTotals
+    .slice(1)
+    .map(([cur, amt]) => `+ ${fmtMoney(amt, cur, true)}`)
+    .join(" · ");
   const urgentCount = contracts.filter((c) => c.status === "À renouveler").length;
   const overdueNotices = contracts.filter((contract) => {
     if (["Expiré", "Résilié", "Archivé", "Brouillon"].includes(contract.status)) return false;
@@ -132,7 +145,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
         actions={
           <>
             <Button variant="secondary" onClick={exportContracts}><Download size={16} /> Exporter le registre</Button>
-            <Button variant="primary" onClick={onNewContract}><Plus size={16} /> Nouveau contrat</Button>
+            {canEdit && <Button variant="primary" onClick={onNewContract}><Plus size={16} /> Nouveau contrat</Button>}
           </>
         }
       />
@@ -141,7 +154,7 @@ export default function ContractsView({ contracts, onOpenContract, onNewContract
         {[
           { label: "Contrats actifs", value: String(counts.active), sub: `${contracts.length} fiches dans le registre`, icon: FileSignature, tone: "emerald" },
           { label: "À renouveler", value: String(urgentCount), sub: "Décision requise", icon: RefreshCw, tone: "amber" },
-          { label: "Engagements actifs", value: fmtMoney(totalCommitted, "GNF", true), sub: "Tous services confondus", icon: CircleDollarSign, tone: "indigo" },
+          { label: "Engagements actifs", value: fmtMoney(totalCommitted, primaryCurrency, true), sub: secondaryCurrencies || "Tous services confondus", icon: CircleDollarSign, tone: "indigo" },
           { label: "Préavis dépassés", value: String(overdueNotices), sub: overdueNotices > 0 ? "Escalade en cours" : "Aucun retard", icon: ShieldAlert, tone: "rose" },
         ].map((item) => (
           <div key={item.label} className="card flex items-center gap-3 p-4">

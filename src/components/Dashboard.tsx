@@ -82,6 +82,8 @@ interface DashboardProps {
   onMarkAlert: (id: string) => void;
   demoData: boolean;
   userName: string;
+  canCreateDocument?: boolean;
+  canCreateContract?: boolean;
 }
 
 const STATUS_CHART = [
@@ -113,6 +115,8 @@ export default function Dashboard({
   onMarkAlert,
   demoData,
   userName,
+  canCreateDocument = true,
+  canCreateContract = true,
 }: DashboardProps) {
   const [range, setRange] = useState<"6m" | "12m">("12m");
   const [bannerVisible, setBannerVisible] = useState(true);
@@ -236,10 +240,12 @@ export default function Dashboard({
           </h1>
           <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">Voici ce qui demande votre attention aujourd’hui.</p>
         </div>
+        {(canCreateDocument || canCreateContract) && (
         <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={() => onNewDocument()}><UploadCloud size={16} /> Verser</Button>
-          <Button variant="primary" onClick={onNewContract}><Plus size={16} /> Nouveau contrat</Button>
+          {canCreateDocument && <Button variant="secondary" onClick={() => onNewDocument()}><UploadCloud size={16} /> Verser</Button>}
+          {canCreateContract && <Button variant="primary" onClick={onNewContract}><Plus size={16} /> Nouveau contrat</Button>}
         </div>
+        )}
       </div>
 
       <button
